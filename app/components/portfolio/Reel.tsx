@@ -3,19 +3,18 @@ import BackToTop from '../icons/BackToTop';
 import { ReelContent } from '@/interfaces/Content';
 
 interface ReelProps {
-    content: ReelContent[]
+    content: ReelContent | undefined
 }
 
 const Reel = ( props: ReelProps ) => {
     const content = props.content;
-    const titleValue = (content as unknown as { title?: unknown }).title;
-    const shortDescriptionValue = (content as unknown as { shortDescription?: unknown }).shortDescription;
-    const title: string = typeof titleValue === "string" ? titleValue : "Motion Reel";
-    const shortDescription: string = typeof shortDescriptionValue === "string" ? shortDescriptionValue : "";
-    const reelVideo: any = typeof content === "object" && content !== null && "embeddedVideoReel" in content ? content.embeddedVideoReel : "";
+    const title = typeof content?.title === "string" ? content.title : "Motion Reel";
+    const shortDescription = typeof content?.shortDescription === "string" ? content.shortDescription : "";
+    const reelVideo = content?.embeddedVideoReel ?? "";
 
     let embeddedVideoCode = "";
-    if ("json" in reelVideo && Array.isArray(reelVideo.json.content) && reelVideo.json.content.length > 0) {
+    if (typeof reelVideo === "object" && reelVideo !== null && "json" in reelVideo &&
+        Array.isArray(reelVideo.json.content) && reelVideo.json.content.length > 0) {
         const firstContent = reelVideo.json.content[0];
         if ("content" in firstContent && Array.isArray(firstContent.content) && firstContent.content.length > 0) { 
             if ("value" in firstContent.content[0]) {
