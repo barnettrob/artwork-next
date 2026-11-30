@@ -466,5 +466,5 @@ export async function getMotionReel(isDraftMode = false) {
     ["reel"]
   );
 
-  return motionReel?.data?.reelCollection?.items[0];
+  return motionReel?.data?.reelCollection?.items?.[0];
 }
