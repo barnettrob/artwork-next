@@ -6,6 +6,7 @@ import BackToTop from '../icons/BackToTop';
 import { MotionMediaContentShort, SingleMotionMediaPieceContent, VisualDevelopmentItem } from '@/interfaces/Content';
 import { getNextAndPreviousSlugs } from '../../lib/motionMediaPagination';
 import Chevron from '../icons/Chevron';
+import type { CSSProperties } from "react";
 
 const getRichTextValues = (value: unknown): string[] => {
     if (Array.isArray(value)) {
@@ -21,6 +22,16 @@ const getRichTextValues = (value: unknown): string[] => {
         ...(typeof node.value === "string" ? [node.value] : []),
         ...getRichTextValues(node.content),
     ];
+};
+
+const getEmbeddedVideoDimensions = (embedCode: string) => {
+    const iframeTag = embedCode.match(/<iframe\b[^>]*>/i)?.[0];
+    const widthValue = iframeTag?.match(/\bwidth=["'](\d+(?:\.\d+)?)["']/i)?.[1];
+    const heightValue = iframeTag?.match(/\bheight=["'](\d+(?:\.\d+)?)["']/i)?.[1];
+    const width = Number(widthValue);
+    const height = Number(heightValue);
+
+    return width > 0 && height > 0 ? { width, height } : null;
 };
 
 interface SingleMotionMediaPieceProps {
@@ -59,6 +70,18 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
 
     const posterAttr = "motionMediaVideoImage" in motionMediaPiece && motionMediaPiece.motionMediaVideoImage !== null ? motionMediaPiece.motionMediaVideoImage.url : "/video_poster_default.png";
     console.log("motionMediaPiece", motionMediaPiece);
+    const embeddedVideoDimensions = getEmbeddedVideoDimensions(embeddedVideoCode);
+    const isPortraitOrSquareEmbed = embeddedVideoDimensions !== null &&
+        embeddedVideoDimensions.width <= embeddedVideoDimensions.height;
+    const embeddedVideoStyle: CSSProperties & { "--primary-embed-max-width"?: string } = {};
+    if (embeddedVideoDimensions) {
+        embeddedVideoStyle.aspectRatio = `${embeddedVideoDimensions.width} / ${embeddedVideoDimensions.height}`;
+        if (isPortraitOrSquareEmbed) {
+            embeddedVideoStyle["--primary-embed-max-width"] =
+                `${(embeddedVideoDimensions.width / embeddedVideoDimensions.height) * 80}dvh`;
+        }
+    }
+
     return (
         <div className="w-full mx-auto p-4 md:px-16 single-motion-media">
             <h1 className="text-2xl font-extralight text-center text-gray-300 mb-4">
@@ -71,13 +94,14 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
             )}
             <div className="w-full mb-6">
                 {embeddedVideoCode === "" ? (
-                    <video className="block h-auto w-full" poster={posterAttr} controls>
+                    <video className="single-motion-media__primary-video block h-auto w-full" poster={posterAttr} controls>
                         <source src={motionMediaPiece?.motionMedia?.url} type="video/mp4" />
                         Your browser does not support the video tag.
                     </video>
                 ) : (
                     <div 
-                        className="video-container" 
+                        className={`video-container single-motion-media__primary-embed${isPortraitOrSquareEmbed ? " single-motion-media__primary-embed--portrait" : ""}`}
+                        style={embeddedVideoStyle}
                         dangerouslySetInnerHTML={{__html: embeddedVideoCode}}
                         suppressHydrationWarning={true}
                     ></div>
