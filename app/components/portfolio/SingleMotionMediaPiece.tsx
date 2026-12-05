@@ -7,6 +7,7 @@ import { MotionMediaContentShort, SingleMotionMediaPieceContent, VisualDevelopme
 import { getNextAndPreviousSlugs } from '../../lib/motionMediaPagination';
 import Chevron from '../icons/Chevron';
 import type { CSSProperties } from "react";
+import { useEffect, useRef } from "react";
 
 const getRichTextValues = (value: unknown): string[] => {
     if (Array.isArray(value)) {
@@ -41,6 +42,7 @@ interface SingleMotionMediaPieceProps {
 }
 
 const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
+    const motionMediaContainerRef = useRef<HTMLDivElement>(null);
     const motionMediaPiece = props.content;
     const allContent = props.allContent;
     const slug = props.slug;
@@ -81,8 +83,43 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
         embeddedVideoStyle.aspectRatio = `${embeddedVideoDimensions.width} / ${embeddedVideoDimensions.height}`;
     }
 
+    useEffect(() => {
+        const container = motionMediaContainerRef.current;
+        if (!container || typeof IntersectionObserver === "undefined") {
+            return;
+        }
+
+        const videos = container.querySelectorAll<HTMLVideoElement>(".single-motion-media__scroll-video");
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach((entry) => {
+                if (!(entry.target instanceof HTMLVideoElement)) {
+                    return;
+                }
+
+                const video = entry.target;
+                if (entry.isIntersecting && entry.intersectionRatio >= 0.25) {
+                    video.muted = true;
+                    void video.play().catch((error: unknown) => {
+                        if (error instanceof DOMException && error.name === "AbortError") {
+                            return;
+                        }
+                        console.error("Unable to autoplay a visible video.", error);
+                    });
+                } else {
+                    video.pause();
+                }
+            });
+        }, { threshold: 0.25 });
+
+        videos.forEach((video) => observer.observe(video));
+        return () => {
+            observer.disconnect();
+            videos.forEach((video) => video.pause());
+        };
+    }, []);
+
     return (
-        <div className="w-full mx-auto p-4 md:px-16 single-motion-media">
+        <div ref={motionMediaContainerRef} className="w-full mx-auto p-4 md:px-16 single-motion-media">
             <h1 className="text-2xl font-extralight text-center text-gray-300 mb-4">
                 {motionMediaPiece?.title}
             </h1>
@@ -93,7 +130,7 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
             )}
             <div className="w-full mb-6">
                 {embeddedVideoCode === "" ? (
-                    <video className="single-motion-media__primary-video block h-auto w-full" poster={posterAttr} controls>
+                    <video className="single-motion-media__scroll-video single-motion-media__primary-video block h-auto w-full" poster={posterAttr} controls muted playsInline>
                         <source src={motionMediaPiece?.motionMedia?.url} type="video/mp4" />
                         Your browser does not support the video tag.
                     </video>
@@ -147,9 +184,11 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
                                 return isVideo ? (
                                     <video
                                         key={`${mediaUrl}-${mediaIndex}`}
-                                        className="w-full rounded-lg"
+                                        className="single-motion-media__scroll-video w-full rounded-lg"
                                         poster={item.vdMotionMediaVideoImage?.url || "/video_poster_default.png"}
                                         controls
+                                        muted
+                                        playsInline
                                     >
                                         <source src={mediaUrl} type={media.contentType ?? undefined} />
                                         Your browser does not support the video tag.
