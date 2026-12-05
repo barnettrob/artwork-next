@@ -33,7 +33,7 @@ const About = async () => {
           }} />
         </div>
       </div>
-      <div className="description">
+      <div className="description rich-text-description">
         {documentToReactComponents(aboutPageItems[0].body.json)}
       </div>
     </div>

@@ -74,12 +74,11 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
     const isPortraitOrSquareEmbed = embeddedVideoDimensions !== null &&
         embeddedVideoDimensions.width <= embeddedVideoDimensions.height;
     const embeddedVideoStyle: CSSProperties & { "--primary-embed-max-width"?: string } = {};
+    embeddedVideoStyle["--primary-embed-max-width"] = isPortraitOrSquareEmbed && embeddedVideoDimensions
+        ? `${(embeddedVideoDimensions.width / embeddedVideoDimensions.height) * 80}dvh`
+        : "75vw";
     if (embeddedVideoDimensions) {
         embeddedVideoStyle.aspectRatio = `${embeddedVideoDimensions.width} / ${embeddedVideoDimensions.height}`;
-        if (isPortraitOrSquareEmbed) {
-            embeddedVideoStyle["--primary-embed-max-width"] =
-                `${(embeddedVideoDimensions.width / embeddedVideoDimensions.height) * 80}dvh`;
-        }
     }
 
     return (
@@ -88,7 +87,7 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
                 {motionMediaPiece?.title}
             </h1>
             {Object.keys(motionMediaDescriptionJson).length > 0 && (
-                <div className="text-lg font-extralight text-gray-300 leading-relaxed">
+                <div className="rich-text-description text-lg font-extralight text-gray-300 leading-relaxed">
                     {documentToReactComponents(motionMediaDescriptionJson)}
                 </div>
             )}
@@ -100,7 +99,7 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
                     </video>
                 ) : (
                     <div 
-                        className={`video-container single-motion-media__primary-embed${isPortraitOrSquareEmbed ? " single-motion-media__primary-embed--portrait" : ""}`}
+                        className="video-container single-motion-media__primary-embed"
                         style={embeddedVideoStyle}
                         dangerouslySetInnerHTML={{__html: embeddedVideoCode}}
                         suppressHydrationWarning={true}
@@ -112,7 +111,7 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
             )}
             <div className="w-full mb-6">
                 {hasVisualDevelopmentDescription && visualDevelopmentDescriptionJson && (
-                    <div className="text-lg font-extralight text-gray-300 leading-relaxed mb-6">
+                    <div className="rich-text-description text-lg font-extralight text-gray-300 leading-relaxed mb-6">
                         {documentToReactComponents(visualDevelopmentDescriptionJson)}
                     </div>
                 )}
@@ -180,7 +179,7 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
                         <section className={`${layoutClass} items-center gap-6`} key={index}>
                             {mediaColumn}
                             {showDescription && (
-                                <div className={`${columnWidthClass} text-lg font-extralight text-gray-300 leading-relaxed`}>
+                                <div className={`rich-text-description ${columnWidthClass} text-lg font-extralight text-gray-300 leading-relaxed`}>
                                     {documentToReactComponents(descriptionJson)}
                                 </div>
                             )}
