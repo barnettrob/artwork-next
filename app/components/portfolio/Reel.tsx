@@ -26,7 +26,7 @@ const Reel = ( props: ReelProps ) => {
     return (
         <div>
             <div>
-                <h1 className='text-center font-extralight text-xl mb-2'>{title}</h1>
+                <h1 className='text-center mb-2'>{title}</h1>
                 {/* <div className='p-6 font-extralight'>
                     {shortDescription}
                 </div> */}

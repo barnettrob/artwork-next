@@ -120,7 +120,7 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
 
     return (
         <div ref={motionMediaContainerRef} className="w-full mx-auto p-4 md:px-16 single-motion-media">
-            <h1 className="text-2xl font-extralight text-center text-gray-300 mb-4">
+            <h1 className="text-center text-gray-300 mb-4">
                 {motionMediaPiece?.title}
             </h1>
             {Object.keys(motionMediaDescriptionJson).length > 0 && (
@@ -144,7 +144,7 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
                 )}
             </div>
             {hasVisualDevelopmentContent && (
-                <h2 className="text-xl text-center font-extralight text-gray-300 mt-12 mb-2">Visual Development</h2>
+                <h2 className="text-center text-gray-300 mt-12 mb-2">Visual Development</h2>
             )}
             <div className="w-full mb-6">
                 {hasVisualDevelopmentDescription && visualDevelopmentDescriptionJson && (
