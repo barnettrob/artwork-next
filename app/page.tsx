@@ -14,7 +14,7 @@ export default async function Home() {
       <div className='p-6 font-extralight'>
         <Reel content={reelContent} />
         <div className='pt-6 mt-3 container mx-auto font-extralight'>
-          <h2 className='text-center font-extralight text-xl mb-2'>{featuredTitle}</h2>
+          <h2 className='text-center mb-2'>{featuredTitle}</h2>
           <MotionMediaAll content={motionMediaFeaturedContent} showBackToTop={false} />
         </div>
         <div className='grid pt-6 place-items-center font-extralight'>

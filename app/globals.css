@@ -207,35 +207,38 @@ body {
   text-decoration: underline;   
 }
 
-.rich-text-description :is(h1, h2, h3, h4, h5, h6) {
-  margin: 1.25em 0 0.5em;
+:is(h1, h2, h3, h4, h5, h6) {
   font-weight: 500;
   line-height: 1.25;
-  text-align: center;
 }
 
-.rich-text-description h1 {
+h1 {
   font-size: 2.25rem;
 }
 
-.rich-text-description h2 {
+h2 {
   font-size: 1.875rem;
 }
 
-.rich-text-description h3 {
+h3 {
   font-size: 1.5rem;
 }
 
-.rich-text-description h4 {
+h4 {
   font-size: 1.25rem;
 }
 
-.rich-text-description h5 {
+h5 {
   font-size: 1.125rem;
 }
 
-.rich-text-description h6 {
+h6 {
   font-size: 1rem;
+}
+
+.rich-text-description :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.25em 0 0.5em;
+  text-align: center;
 }
 
 p {
