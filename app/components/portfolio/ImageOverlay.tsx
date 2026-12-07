@@ -11,6 +11,22 @@ interface Props {
     type: string;
 }
 
+const prepareFramerateEmbed = (embedCode: string) => embedCode.replace(
+  /(<iframe\b[^>]*\bsrc=["'])([^"']+)(["'][^>]*>)/gi,
+  (iframeTag, srcPrefix: string, source: string, srcSuffix: string) => {
+    const decodedSource = source.replace(/&amp;/g, "&");
+    if (!/^https?:\/\/(?:www\.)?framerate\.tv\/embed\//i.test(decodedSource)) {
+      return iframeTag;
+    }
+
+    const embedUrl = new URL(decodedSource);
+    embedUrl.searchParams.set("autoplay", "true");
+    embedUrl.searchParams.set("loop", "true");
+    embedUrl.searchParams.set("muted", "true");
+    return `${srcPrefix}${embedUrl.toString().replace(/&/g, "&amp;")}${srcSuffix}`;
+  }
+);
+
 const ImageOverlay = ( props: Props ) => {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const url = props.post?.url ?? "";
@@ -71,6 +87,7 @@ const ImageOverlay = ( props: Props ) => {
   }
 
   const isPortraitImage = props.type === "image" && props.post.height > props.post.width;
+  const embeddedVideoCode = typeof props.post === "string" ? prepareFramerateEmbed(props.post) : "";
 
   return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-80 p-0 sm:p-4">
@@ -110,7 +127,7 @@ const ImageOverlay = ( props: Props ) => {
                         {props.type === "embeddedVideo" && (
                             <div 
                               className="embedded"
-                              dangerouslySetInnerHTML={{__html: props.post}}
+                              dangerouslySetInnerHTML={{__html: embeddedVideoCode}}
                               suppressHydrationWarning={true}
                             ></div>
                         )}

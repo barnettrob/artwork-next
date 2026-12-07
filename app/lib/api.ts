@@ -27,6 +27,10 @@ const PAGE_GRAPHQL_FIELDS = `
     height
     title
   }
+  file {
+    url
+  }
+  fileLabel
   body {
     json
   }

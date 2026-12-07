@@ -187,6 +187,7 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
                                         className="single-motion-media__scroll-video w-full rounded-lg"
                                         poster={item.vdMotionMediaVideoImage?.url || "/video_poster_default.png"}
                                         controls
+                                        loop
                                         muted
                                         playsInline
                                     >
