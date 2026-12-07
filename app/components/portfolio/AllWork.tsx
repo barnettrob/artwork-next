@@ -1,5 +1,5 @@
 'use client'
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from "next/image";
 import BackToTop from '../icons/BackToTop';
@@ -15,7 +15,32 @@ interface PortfolioImagesProps {
     images: PortfolioImages[]
 }
 
+const prepareFramerateEmbedForScroll = (embedCode: string) => embedCode.replace(
+    /(<iframe\b[^>]*?)\s+src=(["'])([^"']+)\2([^>]*>)/gi,
+    (iframeTag, iframeStart: string, quote: string, source: string, iframeEnd: string) => {
+        const decodedSource = source.replace(/&amp;/g, "&");
+        if (!/^https?:\/\/(?:www\.)?framerate\.tv\/embed\//i.test(decodedSource)) {
+            return iframeTag;
+        }
+
+        const embedUrl = new URL(decodedSource);
+        if (
+            !["framerate.tv", "www.framerate.tv"].includes(embedUrl.hostname) ||
+            !embedUrl.pathname.startsWith("/embed/")
+        ) {
+            return iframeTag;
+        }
+
+        embedUrl.searchParams.set("autoplay", "true");
+        embedUrl.searchParams.set("loop", "true");
+        embedUrl.searchParams.set("muted", "true");
+        const lazySource = embedUrl.toString().replace(/&/g, "&amp;");
+        return `${iframeStart} data-scroll-play-src=${quote}${lazySource}${quote}${iframeEnd}`;
+    }
+);
+
 const AllWork = (props: PortfolioImagesProps) => {
+    const artworkGridRef = useRef<HTMLDivElement>(null);
     const postImageDefault = {
         height: 0,
         url: "",
@@ -34,6 +59,56 @@ const AllWork = (props: PortfolioImagesProps) => {
         }
     }, []);
 
+    useEffect(() => {
+        const artworkGrid = artworkGridRef.current;
+        if (!artworkGrid || typeof IntersectionObserver === "undefined") {
+            return;
+        }
+
+        const videos = artworkGrid.querySelectorAll<HTMLVideoElement>(".artwork-scroll-video");
+        const embeds = artworkGrid.querySelectorAll<HTMLIFrameElement>("iframe[data-scroll-play-src]");
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach((entry) => {
+                const isVisible = entry.isIntersecting && entry.intersectionRatio >= 0.25;
+                if (entry.target instanceof HTMLVideoElement) {
+                    if (isVisible) {
+                        entry.target.muted = true;
+                        void entry.target.play().catch((error: unknown) => {
+                            if (error instanceof DOMException && error.name === "AbortError") {
+                                return;
+                            }
+                            console.error("Unable to autoplay a visible artwork video.", error);
+                        });
+                    } else {
+                        entry.target.pause();
+                    }
+                } else if (entry.target instanceof HTMLIFrameElement) {
+                    const source = entry.target.dataset.scrollPlaySrc;
+                    if (!source) {
+                        return;
+                    }
+
+                    if (isVisible) {
+                        if (entry.target.getAttribute("src") !== source) {
+                            entry.target.setAttribute("src", source);
+                        }
+                    } else {
+                        entry.target.removeAttribute("src");
+                    }
+                }
+            });
+        }, { threshold: 0.25 });
+
+        videos.forEach((video) => observer.observe(video));
+        embeds.forEach((embed) => observer.observe(embed));
+
+        return () => {
+            observer.disconnect();
+            videos.forEach((video) => video.pause());
+            embeds.forEach((embed) => embed.removeAttribute("src"));
+        };
+    }, []);
+
 
     const handleOverlayImage = (e: React.MouseEvent<HTMLAnchorElement, MouseEvent>, post: any) => {
         e.preventDefault();
@@ -42,7 +117,7 @@ const AllWork = (props: PortfolioImagesProps) => {
         let embeddedVideo = post.embeddedVideo;
         if (embeddedVideo !== null && "json" in embeddedVideo && "content" in embeddedVideo.json && Array.isArray(embeddedVideo.json.content) && embeddedVideo.json.content.length > 0) {
             const firstContent = embeddedVideo.json.content[0];
-            if ("content" in firstContent && Array.isArray(firstContent.content) && firstContent.content.length > 0) { 
+            if ("content" in firstContent && Array.isArray(firstContent.content) && firstContent.content.length > 0) {
                     if ("value" in firstContent.content[0]) {
                     embeddedVideoCode = firstContent.content[0].value;
                     }
@@ -70,18 +145,16 @@ const AllWork = (props: PortfolioImagesProps) => {
     }
     
     return (
-        <div className='grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4'>
+        <div ref={artworkGridRef} className='grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4'>
             {images.map((post: any) => {
                 let embeddedVideoCode = "";
-                if (post.artworkImage === null) {
-                    let embeddedVideo = post.embeddedVideo;
+                let embeddedVideo = post.embeddedVideo;
 
-                    if (embeddedVideo !== null && "json" in embeddedVideo && "content" in embeddedVideo.json && Array.isArray(embeddedVideo.json.content) && embeddedVideo.json.content.length > 0) {
-                        const firstContent = embeddedVideo.json.content[0];
-                        if ("content" in firstContent && Array.isArray(firstContent.content) && firstContent.content.length > 0) { 
-                             if ("value" in firstContent.content[0]) {
-                                embeddedVideoCode = firstContent.content[0].value;
-                             }
+                if (embeddedVideo !== null && "json" in embeddedVideo && "content" in embeddedVideo.json && Array.isArray(embeddedVideo.json.content) && embeddedVideo.json.content.length > 0) {
+                    const firstContent = embeddedVideo.json.content[0];
+                    if ("content" in firstContent && Array.isArray(firstContent.content) && firstContent.content.length > 0) {
+                        if ("value" in firstContent.content[0]) {
+                            embeddedVideoCode = firstContent.content[0].value;
                         }
                     }
                 }
@@ -94,31 +167,17 @@ const AllWork = (props: PortfolioImagesProps) => {
                 let artwork = <></>
                 if (isVideo) {
                     const posterAttr = "videoImage" in post && post.videoImage !== null ? post.videoImage.url : "/video_poster_default.png";
-                    artwork = <div className='video-container'><video width={"100%"} height={"100%"} poster={posterAttr} controls>
+                    artwork = <div className='video-container'><video className="artwork-scroll-video" width={"100%"} height={"100%"} poster={posterAttr} controls loop muted playsInline preload="none">
                                 <source src={post.artworkImage.url} type="video/mp4" />
                                     Your browser does not support the video tag.
                                 </video></div>
                 }
                 else if(embeddedVideoCode !== "") {
-                    if ("videoImage" in post && post.videoImage !== null) {
-                        artwork = post.videoImage !== null ? <Link href={`?showModal=${showModalVal}`} aria-label={title ? `View ${title}` : "View artwork"} aria-haspopup="dialog" className='artwork-link' onClick={(e) => handleOverlayImage(e, post)}>
-                        <Image
-                            alt={title !== "" ? title : "image"}
-                            src={post.videoImage !== null ? post.videoImage.url : ""}
-                            quality={80}
-                            width={post.videoImage !== null ? post.videoImage.width : 0}
-                            height={post.videoImage !== null ? post.videoImage.height : 0}
-                            placeholder='blur'
-                            blurDataURL='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAA1JREFUGFdjOHf4cAUAB4QCzf7jDSoAAAAASUVORK5CYII='
-                            sizes="100vw"
-                            className='h-full w-full object-cover'
-                            /></Link> : <></>
-                    }
-                    // artwork = <div 
-                    //     className="embedded"
-                    //     dangerouslySetInnerHTML={{__html: embeddedVideoCode}}
-                    //     suppressHydrationWarning={true}
-                    //     ></div>
+                    artwork = <div
+                        className="video-container artwork-scroll-embed"
+                        dangerouslySetInnerHTML={{ __html: prepareFramerateEmbedForScroll(embeddedVideoCode) }}
+                        suppressHydrationWarning
+                    />
                 }
                 else {
                     artwork = post.artworkImage !== null ? <Link href={`?showModal=${showModalVal}`} aria-label={title ? `View ${title}` : "View artwork"} aria-haspopup="dialog" className='artwork-link' onClick={(e) => handleOverlayImage(e, post)}>

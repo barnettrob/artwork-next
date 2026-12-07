@@ -11,6 +11,8 @@ const About = async () => {
   if (Array.isArray(aboutPageItems) && aboutPageItems.length > 0) {
     title = "title" in aboutPageItems[0] ? aboutPageItems[0].title : title;
   }
+  const fileUrl = aboutPageItems[0]?.file?.url;
+  const fileLabel = aboutPageItems[0]?.fileLabel || "File";
 
   return (
     <div className='about p-6 grid grid-cols-1 md:grid-cols-2 gap-4 container mx-auto'>
@@ -35,6 +37,11 @@ const About = async () => {
       </div>
       <div className="description rich-text-description">
         {documentToReactComponents(aboutPageItems[0].body.json)}
+        {fileUrl && (
+          <p>
+            <a href={fileUrl} target="_blank" rel="noopener noreferrer">{fileLabel}</a>
+          </p>
+        )}
       </div>
     </div>
   );
