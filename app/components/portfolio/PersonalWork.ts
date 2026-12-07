@@ -5,15 +5,21 @@ const PersonalWork = async () => {
   const images = await getAllArtwork();
   const playArtworkOrderObj = await getPlayArtworkOrder();
 
-  let order = [];
-  for (const key in playArtworkOrderObj) {
-    if (playArtworkOrderObj.hasOwnProperty(key)) {
-      const element = playArtworkOrderObj[key];
-      if ("orderCollection" in element && "items" in element.orderCollection) {
-        for (const item of element.orderCollection.items) {
-          if ("title" in item) {
-            order.push(item.title);
-          }
+  const order: string[] = [];
+  if (Array.isArray(playArtworkOrderObj)) {
+    for (const element of playArtworkOrderObj) {
+      if (!element || typeof element !== "object") {
+        continue;
+      }
+
+      const items = element.orderCollection?.items;
+      if (!Array.isArray(items)) {
+        continue;
+      }
+
+      for (const item of items) {
+        if (item && typeof item === "object" && typeof item.title === "string") {
+          order.push(item.title);
         }
       }
     }
