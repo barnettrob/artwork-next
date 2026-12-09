@@ -31,13 +31,23 @@ const prepareFramerateEmbedForScroll = (embedCode: string) => embedCode.replace(
             return iframeTag;
         }
 
-        embedUrl.searchParams.set("autoplay", "true");
-        embedUrl.searchParams.set("loop", "true");
-        embedUrl.searchParams.set("muted", "true");
+        embedUrl.searchParams.set("autoplay", "1");
+        embedUrl.searchParams.set("loop", "1");
+        embedUrl.searchParams.set("muted", "1");
         const lazySource = embedUrl.toString().replace(/&/g, "&amp;");
         return `${iframeStart} data-scroll-play-src=${quote}${lazySource}${quote}${iframeEnd}`;
     }
 );
+
+const getEmbeddedVideoDimensions = (embedCode: string) => {
+    const iframeTag = embedCode.match(/<iframe\b[^>]*>/i)?.[0];
+    const widthValue = iframeTag?.match(/\bwidth=["'](\d+(?:\.\d+)?)["']/i)?.[1];
+    const heightValue = iframeTag?.match(/\bheight=["'](\d+(?:\.\d+)?)["']/i)?.[1];
+    const width = Number(widthValue);
+    const height = Number(heightValue);
+
+    return width > 0 && height > 0 ? { width, height } : null;
+};
 
 const AllWork = (props: PortfolioImagesProps) => {
     const artworkGridRef = useRef<HTMLDivElement>(null);
@@ -65,11 +75,11 @@ const AllWork = (props: PortfolioImagesProps) => {
             return;
         }
 
-        const videos = artworkGrid.querySelectorAll<HTMLVideoElement>(".artwork-scroll-video");
-        const embeds = artworkGrid.querySelectorAll<HTMLIFrameElement>("iframe[data-scroll-play-src]");
+        const videos = new Set<HTMLVideoElement>();
+        const embeds = new Set<HTMLIFrameElement>();
         const observer = new IntersectionObserver((entries) => {
             entries.forEach((entry) => {
-                const isVisible = entry.isIntersecting && entry.intersectionRatio >= 0.25;
+                const isVisible = entry.isIntersecting;
                 if (entry.target instanceof HTMLVideoElement) {
                     if (isVisible) {
                         entry.target.muted = true;
@@ -97,13 +107,30 @@ const AllWork = (props: PortfolioImagesProps) => {
                     }
                 }
             });
-        }, { threshold: 0.25 });
+        });
 
-        videos.forEach((video) => observer.observe(video));
-        embeds.forEach((embed) => observer.observe(embed));
+        const observeMedia = () => {
+            artworkGrid.querySelectorAll<HTMLVideoElement>(".artwork-scroll-video").forEach((video) => {
+                if (!videos.has(video)) {
+                    videos.add(video);
+                    observer.observe(video);
+                }
+            });
+            artworkGrid.querySelectorAll<HTMLIFrameElement>("iframe[data-scroll-play-src]").forEach((embed) => {
+                if (!embeds.has(embed)) {
+                    embeds.add(embed);
+                    observer.observe(embed);
+                }
+            });
+        };
+        observeMedia();
+
+        const mutationObserver = new MutationObserver(observeMedia);
+        mutationObserver.observe(artworkGrid, { childList: true, subtree: true });
 
         return () => {
             observer.disconnect();
+            mutationObserver.disconnect();
             videos.forEach((video) => video.pause());
             embeds.forEach((embed) => embed.removeAttribute("src"));
         };
@@ -173,11 +200,23 @@ const AllWork = (props: PortfolioImagesProps) => {
                                 </video></div>
                 }
                 else if(embeddedVideoCode !== "") {
+                    const embeddedDimensions = getEmbeddedVideoDimensions(embeddedVideoCode);
+                    const embeddedAspectRatio = embeddedDimensions
+                        ? `${embeddedDimensions.width} / ${embeddedDimensions.height}`
+                        : "1 / 1";
+                    const embeddedWidth = embeddedDimensions && embeddedDimensions.width < embeddedDimensions.height
+                        ? `${(embeddedDimensions.width / embeddedDimensions.height) * 100}%`
+                        : "100%";
                     artwork = <div
                         className="video-container artwork-scroll-embed"
-                        dangerouslySetInnerHTML={{ __html: prepareFramerateEmbedForScroll(embeddedVideoCode) }}
-                        suppressHydrationWarning
-                    />
+                    >
+                        <div
+                            className="artwork-scroll-embed__player"
+                            style={{ aspectRatio: embeddedAspectRatio, width: embeddedWidth }}
+                            dangerouslySetInnerHTML={{ __html: prepareFramerateEmbedForScroll(embeddedVideoCode) }}
+                            suppressHydrationWarning
+                        />
+                    </div>
                 }
                 else {
                     artwork = post.artworkImage !== null ? <Link href={`?showModal=${showModalVal}`} aria-label={title ? `View ${title}` : "View artwork"} aria-haspopup="dialog" className='artwork-link' onClick={(e) => handleOverlayImage(e, post)}>
