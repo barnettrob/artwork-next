@@ -20,9 +20,9 @@ const prepareFramerateEmbed = (embedCode: string) => embedCode.replace(
     }
 
     const embedUrl = new URL(decodedSource);
-    embedUrl.searchParams.set("autoplay", "true");
-    embedUrl.searchParams.set("loop", "true");
-    embedUrl.searchParams.set("muted", "true");
+    embedUrl.searchParams.set("autoplay", "1");
+    embedUrl.searchParams.set("loop", "1");
+    embedUrl.searchParams.set("muted", "1");
     return `${srcPrefix}${embedUrl.toString().replace(/&/g, "&amp;")}${srcSuffix}`;
   }
 );
