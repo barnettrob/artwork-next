@@ -12,7 +12,8 @@ interface PortfolioImages {
 }
 
 interface PortfolioImagesProps {
-    images: PortfolioImages[]
+    images: PortfolioImages[];
+    layout?: "grid" | "masonry";
 }
 
 const prepareFramerateEmbedForScroll = (embedCode: string) => embedCode.replace(
@@ -61,6 +62,7 @@ const AllWork = (props: PortfolioImagesProps) => {
     const [showOverlay, setShowOverlay] = useState(false);
     const [showModalVal, setShowModalVal] = useState("true");
     const images = props.images;
+    const layout = props.layout ?? "grid";
     const innerWidth = typeof window !== "undefined" ? window.innerWidth : 0;
 
     useEffect(() => {
@@ -181,7 +183,10 @@ const AllWork = (props: PortfolioImagesProps) => {
     }
     
     return (
-        <div ref={artworkGridRef} className='grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4'>
+        <div
+            ref={artworkGridRef}
+            className={layout === "masonry" ? "artwork-masonry-grid" : "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4"}
+        >
             {images.map((post: any) => {
                 let embeddedVideoCode = "";
                 let embeddedVideo = post.embeddedVideo;
@@ -200,28 +205,62 @@ const AllWork = (props: PortfolioImagesProps) => {
 
                 const urlArray = url.split("/");
                 const isVideo = urlArray[0] === "videos.ctfassets.net" ? true : false;
+                const artworkDimensions = post.artworkImage;
+                const artworkAspectRatio = artworkDimensions?.width > 0 && artworkDimensions?.height > 0
+                    ? `${artworkDimensions.width} / ${artworkDimensions.height}`
+                    : "1 / 1";
+                const embeddedVideoDimensions = getEmbeddedVideoDimensions(embeddedVideoCode);
+                const isPortraitVideo = layout === "masonry" && (
+                    (isVideo && artworkDimensions?.height > artworkDimensions?.width) ||
+                    (!isVideo && embeddedVideoDimensions !== null && embeddedVideoDimensions.height > embeddedVideoDimensions.width)
+                );
                 let artwork = <></>
                 if (isVideo) {
                     const posterAttr = "videoImage" in post && post.videoImage !== null ? post.videoImage.url : "/video_poster_default.png";
-                    artwork = <div className='video-container'><video className="artwork-scroll-video" width={"100%"} height={"100%"} poster={posterAttr} controls loop muted playsInline preload="none">
+                    artwork = (
+                        <div className="video-container" style={layout === "masonry" ? { aspectRatio: artworkAspectRatio } : undefined}>
+                            <video
+                                className="artwork-scroll-video"
+                                width="100%"
+                                height="100%"
+                                poster={posterAttr}
+                                loop
+                                muted
+                                playsInline
+                                preload="none"
+                                tabIndex={0}
+                                onClick={(event) => {
+                                    event.currentTarget.controls = true;
+                                }}
+                                onFocus={(event) => {
+                                    event.currentTarget.controls = true;
+                                }}
+                                onPointerEnter={(event) => {
+                                    if (event.pointerType === "mouse") {
+                                        event.currentTarget.controls = true;
+                                    }
+                                }}
+                            >
                                 <source src={post.artworkImage.url} type="video/mp4" />
-                                    Your browser does not support the video tag.
-                                </video></div>
+                                Your browser does not support the video tag.
+                            </video>
+                        </div>
+                    );
                 }
                 else if(embeddedVideoCode !== "") {
-                    const embeddedDimensions = getEmbeddedVideoDimensions(embeddedVideoCode);
-                    const embeddedAspectRatio = embeddedDimensions
-                        ? `${embeddedDimensions.width} / ${embeddedDimensions.height}`
+                    const embeddedAspectRatio = embeddedVideoDimensions
+                        ? `${embeddedVideoDimensions.width} / ${embeddedVideoDimensions.height}`
                         : "1 / 1";
-                    const embeddedWidth = embeddedDimensions && embeddedDimensions.width < embeddedDimensions.height
-                        ? `${(embeddedDimensions.width / embeddedDimensions.height) * 100}%`
+                    const embeddedWidth = embeddedVideoDimensions && embeddedVideoDimensions.width < embeddedVideoDimensions.height
+                        ? `${(embeddedVideoDimensions.width / embeddedVideoDimensions.height) * 100}%`
                         : "100%";
                     artwork = <div
                         className="video-container artwork-scroll-embed"
+                        style={layout === "masonry" ? { aspectRatio: embeddedAspectRatio } : undefined}
                     >
                         <div
                             className="artwork-scroll-embed__player"
-                            style={{ aspectRatio: embeddedAspectRatio, width: embeddedWidth }}
+                            style={{ aspectRatio: embeddedAspectRatio, width: layout === "masonry" ? "100%" : embeddedWidth }}
                             dangerouslySetInnerHTML={{ __html: prepareFramerateEmbedForScroll(embeddedVideoCode) }}
                             suppressHydrationWarning
                         />
@@ -238,12 +277,17 @@ const AllWork = (props: PortfolioImagesProps) => {
                         placeholder='blur'
                         blurDataURL='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAA1JREFUGFdjOHf4cAUAB4QCzf7jDSoAAAAASUVORK5CYII='
                         sizes="100vw"
-                        className='h-full w-full object-cover'
+                        className={layout === "masonry" ? "block h-auto w-full object-contain" : "h-full w-full object-cover"}
                          /></Link> : <></>
                 }
                 return (
-                    <div key={url+title} className="aspect-square">
-                        <div className='h-full w-full object-cover'>
+                    <div
+                        key={url+title}
+                        className={layout === "masonry"
+                            ? `artwork-masonry-item${isPortraitVideo ? " artwork-masonry-item--portrait-video" : ""}`
+                            : "aspect-square"}
+                    >
+                        <div className={layout === "masonry" ? "w-full" : "h-full w-full object-cover"}>
                         {artwork}
                         {/* {post.shortDescription && (
                             <div className="artwork-description mt-1 text-center font-extralight text-sm">
