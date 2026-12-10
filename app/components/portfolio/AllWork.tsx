@@ -79,9 +79,8 @@ const AllWork = (props: PortfolioImagesProps) => {
         const embeds = new Set<HTMLIFrameElement>();
         const observer = new IntersectionObserver((entries) => {
             entries.forEach((entry) => {
-                const isVisible = entry.isIntersecting;
                 if (entry.target instanceof HTMLVideoElement) {
-                    if (isVisible) {
+                    if (entry.isIntersecting) {
                         entry.target.muted = true;
                         void entry.target.play().catch((error: unknown) => {
                             if (error instanceof DOMException && error.name === "AbortError") {
@@ -92,22 +91,29 @@ const AllWork = (props: PortfolioImagesProps) => {
                     } else {
                         entry.target.pause();
                     }
-                } else if (entry.target instanceof HTMLIFrameElement) {
-                    const source = entry.target.dataset.scrollPlaySrc;
-                    if (!source) {
-                        return;
-                    }
-
-                    if (isVisible) {
-                        if (entry.target.getAttribute("src") !== source) {
-                            entry.target.setAttribute("src", source);
-                        }
-                    } else {
-                        entry.target.removeAttribute("src");
-                    }
                 }
             });
         });
+        const embedPreloadObserver = new IntersectionObserver((entries) => {
+            entries.forEach((entry) => {
+                if (!entry.isIntersecting || !(entry.target instanceof HTMLIFrameElement)) {
+                    return;
+                }
+
+                const source = entry.target.dataset.scrollPlaySrc;
+                if (source && entry.target.getAttribute("src") !== source) {
+                    entry.target.loading = "eager";
+                    entry.target.setAttribute("src", source);
+                }
+            });
+        }, { rootMargin: "600px 0px" });
+        const embedUnloadObserver = new IntersectionObserver((entries) => {
+            entries.forEach((entry) => {
+                if (!entry.isIntersecting && entry.target instanceof HTMLIFrameElement) {
+                    entry.target.removeAttribute("src");
+                }
+            });
+        }, { rootMargin: "800px 0px" });
 
         const observeMedia = () => {
             artworkGrid.querySelectorAll<HTMLVideoElement>(".artwork-scroll-video").forEach((video) => {
@@ -119,7 +125,8 @@ const AllWork = (props: PortfolioImagesProps) => {
             artworkGrid.querySelectorAll<HTMLIFrameElement>("iframe[data-scroll-play-src]").forEach((embed) => {
                 if (!embeds.has(embed)) {
                     embeds.add(embed);
-                    observer.observe(embed);
+                    embedPreloadObserver.observe(embed);
+                    embedUnloadObserver.observe(embed);
                 }
             });
         };
@@ -130,6 +137,8 @@ const AllWork = (props: PortfolioImagesProps) => {
 
         return () => {
             observer.disconnect();
+            embedPreloadObserver.disconnect();
+            embedUnloadObserver.disconnect();
             mutationObserver.disconnect();
             videos.forEach((video) => video.pause());
             embeds.forEach((embed) => embed.removeAttribute("src"));
