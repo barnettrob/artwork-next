@@ -377,6 +377,7 @@ p {
 .personal-work .video-container {
   width: 100%;
   aspect-ratio: 1 / 1;
+  background-color: #fff;
 }
 .personal-work .artwork-scroll-embed {
   position: relative;

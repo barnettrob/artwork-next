@@ -186,10 +186,21 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
                                         key={`${mediaUrl}-${mediaIndex}`}
                                         className="single-motion-media__scroll-video w-full rounded-lg"
                                         poster={item.vdMotionMediaVideoImage?.url || "/video_poster_default.png"}
-                                        controls
                                         loop
                                         muted
                                         playsInline
+                                        tabIndex={0}
+                                        onClick={(event) => {
+                                            event.currentTarget.controls = true;
+                                        }}
+                                        onFocus={(event) => {
+                                            event.currentTarget.controls = true;
+                                        }}
+                                        onPointerEnter={(event) => {
+                                            if (event.pointerType === "mouse") {
+                                                event.currentTarget.controls = true;
+                                            }
+                                        }}
                                     >
                                         <source src={mediaUrl} type={media.contentType ?? undefined} />
                                         Your browser does not support the video tag.
