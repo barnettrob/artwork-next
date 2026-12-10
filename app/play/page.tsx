@@ -10,7 +10,7 @@ export default async function Home() {
     <div>
       <div className='p-6 font-extralight personal-work'>
         <h1 className='text-center mb-2'>{title}</h1>
-        <AllWork images={images} />
+        <AllWork images={images} layout="masonry" />
       </div>
     </div>
   )
