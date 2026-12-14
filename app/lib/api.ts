@@ -55,6 +55,8 @@ const MOTION_MEDIA_PIECE_GRAPHQL_FIELDS = `
   }
   motionMedia {
     url
+    width
+    height
   }
   motionMediaVideoImage {
     url

@@ -73,15 +73,17 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
     const posterAttr = "motionMediaVideoImage" in motionMediaPiece && motionMediaPiece.motionMediaVideoImage !== null ? motionMediaPiece.motionMediaVideoImage.url : "/video_poster_default.png";
     console.log("motionMediaPiece", motionMediaPiece);
     const embeddedVideoDimensions = getEmbeddedVideoDimensions(embeddedVideoCode);
-    const isPortraitOrSquareEmbed = embeddedVideoDimensions !== null &&
-        embeddedVideoDimensions.width <= embeddedVideoDimensions.height;
+    const isPortraitEmbed = embeddedVideoDimensions !== null &&
+        embeddedVideoDimensions.width < embeddedVideoDimensions.height;
     const embeddedVideoStyle: CSSProperties & { "--primary-embed-max-width"?: string } = {};
-    embeddedVideoStyle["--primary-embed-max-width"] = isPortraitOrSquareEmbed && embeddedVideoDimensions
-        ? `${(embeddedVideoDimensions.width / embeddedVideoDimensions.height) * 80}dvh`
+    embeddedVideoStyle["--primary-embed-max-width"] = isPortraitEmbed && embeddedVideoDimensions
+        ? `${(embeddedVideoDimensions.width / embeddedVideoDimensions.height) * 55}dvh`
         : "75vw";
     if (embeddedVideoDimensions) {
         embeddedVideoStyle.aspectRatio = `${embeddedVideoDimensions.width} / ${embeddedVideoDimensions.height}`;
     }
+    const isPortraitMotionVideo = embeddedVideoCode === "" &&
+        (motionMediaPiece.motionMedia?.width ?? 0) < (motionMediaPiece.motionMedia?.height ?? 0);
 
     useEffect(() => {
         const container = motionMediaContainerRef.current;
@@ -130,7 +132,7 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
             )}
             <div className="w-full mb-6">
                 {embeddedVideoCode === "" ? (
-                    <video className="single-motion-media__scroll-video single-motion-media__primary-video block h-auto w-full" poster={posterAttr} controls muted playsInline>
+                    <video className={`single-motion-media__scroll-video single-motion-media__primary-video block h-auto w-full${isPortraitMotionVideo ? " single-motion-media__primary-video--portrait" : ""}`} poster={posterAttr} controls muted playsInline>
                         <source src={motionMediaPiece?.motionMedia?.url} type="video/mp4" />
                         Your browser does not support the video tag.
                     </video>
@@ -157,6 +159,18 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
                 {visualDevelopmentItems.map((item: VisualDevelopmentItem, index: number) => {
                     const mediaItems = item.mediaManyCollection?.items ?? [];
                     const embeddedMediaCode = getRichTextValues(item.embeddedMedia?.json?.content).join("");
+                    const embeddedMediaDimensions = getEmbeddedVideoDimensions(embeddedMediaCode);
+                    const isPortraitEmbeddedMedia = embeddedMediaDimensions !== null &&
+                        embeddedMediaDimensions.width < embeddedMediaDimensions.height;
+                    const embeddedMediaStyle: CSSProperties & { "--visual-development-embed-max-width"?: string } = {};
+                    if (embeddedMediaDimensions) {
+                        embeddedMediaStyle.aspectRatio =
+                            `${embeddedMediaDimensions.width} / ${embeddedMediaDimensions.height}`;
+                        if (isPortraitEmbeddedMedia) {
+                            embeddedMediaStyle["--visual-development-embed-max-width"] =
+                                `${(embeddedMediaDimensions.width / embeddedMediaDimensions.height) * 55}dvh`;
+                        }
+                    }
                     const descriptionJson = item.description?.json;
                     const descriptionHasText = getRichTextValues(descriptionJson).some((text) => text.trim() !== "");
                     const oppositeMedia = item.oppositeMedia ?? "Description";
@@ -180,11 +194,12 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
                                 const mediaUrl = media.url!;
                                 const isVideo = media.contentType?.toLowerCase().startsWith("video/") ||
                                     /\.(mp4|m4v|mov|webm|ogg)(?:[?#]|$)/i.test(mediaUrl);
+                                const isPortraitMedia = (media.width ?? 0) < (media.height ?? 0);
 
                                 return isVideo ? (
                                     <video
                                         key={`${mediaUrl}-${mediaIndex}`}
-                                        className="single-motion-media__scroll-video w-full rounded-lg"
+                                        className={`single-motion-media__scroll-video w-full rounded-lg${isPortraitMedia ? " single-motion-media__visual-development-video--portrait" : ""}`}
                                         poster={item.vdMotionMediaVideoImage?.url || "/video_poster_default.png"}
                                         loop
                                         muted
@@ -220,7 +235,8 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
                         </div>
                     ) : embeddedMediaCode ? (
                         <div
-                            className={`${columnWidthClass} video-container`}
+                            className={`${columnWidthClass} video-container single-motion-media__visual-development-embed${isPortraitEmbeddedMedia ? " single-motion-media__visual-development-embed--portrait" : ""}`}
+                            style={embeddedMediaStyle}
                             dangerouslySetInnerHTML={{ __html: embeddedMediaCode }}
                             suppressHydrationWarning
                         />
