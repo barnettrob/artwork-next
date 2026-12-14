@@ -5,6 +5,8 @@ export interface SingleMotionMediaPieceContent {
     slug: string;
     motionMedia: {
         url: string;
+        width?: number | null;
+        height?: number | null;
     };
     motionMediaVideoImage: {
         url: string;

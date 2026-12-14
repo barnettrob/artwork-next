@@ -522,6 +522,23 @@ p {
     max-height: 80dvh;
     margin-inline: auto;
   }
+
+  .single-motion-media__primary-video--portrait {
+    max-width: 42vw;
+    max-height: 55dvh;
+  }
+
+  .single-motion-media__visual-development-embed--portrait {
+    max-width: min(100%, var(--visual-development-embed-max-width));
+    margin-inline: auto;
+  }
+
+  .single-motion-media__visual-development-video--portrait {
+    width: auto;
+    max-width: 42vw;
+    max-height: 55dvh;
+    margin-inline: auto;
+  }
 }
 
 .reel-container {
