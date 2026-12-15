@@ -73,11 +73,15 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
     const posterAttr = "motionMediaVideoImage" in motionMediaPiece && motionMediaPiece.motionMediaVideoImage !== null ? motionMediaPiece.motionMediaVideoImage.url : "/video_poster_default.png";
     console.log("motionMediaPiece", motionMediaPiece);
     const embeddedVideoDimensions = getEmbeddedVideoDimensions(embeddedVideoCode);
-    const isPortraitOrSquareEmbed = embeddedVideoDimensions !== null &&
-        embeddedVideoDimensions.width <= embeddedVideoDimensions.height;
+    const isPortraitEmbed = embeddedVideoDimensions !== null &&
+        embeddedVideoDimensions.width < embeddedVideoDimensions.height;
+    const isSquareEmbed = embeddedVideoDimensions !== null &&
+        embeddedVideoDimensions.width === embeddedVideoDimensions.height;
     const embeddedVideoStyle: CSSProperties & { "--primary-embed-max-width"?: string } = {};
-    embeddedVideoStyle["--primary-embed-max-width"] = isPortraitOrSquareEmbed && embeddedVideoDimensions
+    embeddedVideoStyle["--primary-embed-max-width"] = isPortraitEmbed && embeddedVideoDimensions
         ? `${(embeddedVideoDimensions.width / embeddedVideoDimensions.height) * 55}dvh`
+        : isSquareEmbed
+            ? "80dvh"
         : "75vw";
     if (embeddedVideoDimensions) {
         embeddedVideoStyle.aspectRatio = `${embeddedVideoDimensions.width} / ${embeddedVideoDimensions.height}`;
@@ -158,6 +162,13 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
             <div className="space-y-10">
                 {visualDevelopmentItems.map((item: VisualDevelopmentItem, index: number) => {
                     const mediaItems = item.mediaManyCollection?.items ?? [];
+                    const embeddedMediaAssets = item.embeddedMedia?.links?.assets?.block ?? [];
+                    const allMediaItems = [
+                        ...mediaItems,
+                        ...embeddedMediaAssets.filter((asset) =>
+                            asset.url && !mediaItems.some((media) => media.url === asset.url)
+                        ),
+                    ];
                     const embeddedMediaCode = getRichTextValues(item.embeddedMedia?.json?.content).join("");
                     const embeddedMediaDimensions = getEmbeddedVideoDimensions(embeddedMediaCode);
                     const isPortraitEmbeddedMedia = embeddedMediaDimensions !== null &&
@@ -174,9 +185,8 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
                     const descriptionJson = item.description?.json;
                     const descriptionHasText = getRichTextValues(descriptionJson).some((text) => text.trim() !== "");
                     const oppositeMedia = item.oppositeMedia ?? "Description";
-                    const mediaToRender = oppositeMedia === "Media" ? mediaItems : mediaItems.slice(0, 1);
                     const showDescription = oppositeMedia === "Description" && descriptionHasText;
-                    const mediaToRenderWithUrl = mediaToRender.filter((media) => typeof media.url === "string" && media.url !== "");
+                    const mediaToRenderWithUrl = allMediaItems.filter((media) => typeof media.url === "string" && media.url !== "");
                     const mediaPosition = item.mediaPosition ?? "Media Top";
                     const layoutClass = mediaPosition === "Media Left"
                         ? "flex flex-col md:flex-row"
@@ -188,58 +198,63 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
                     const isHorizontal = showDescription && (mediaPosition === "Media Left" || mediaPosition === "Media Right");
                     const columnWidthClass = isHorizontal ? "w-full md:w-1/2" : "w-full";
                     const sideBySideMedia = mediaPosition === "Media Left" && mediaToRenderWithUrl.length === 2;
-                    const mediaColumn = mediaToRenderWithUrl.length > 0 ? (
-                        <div className={`${columnWidthClass} ${sideBySideMedia ? "grid grid-cols-1 gap-6 lg:grid-cols-2" : "space-y-6"}`}>
-                            {mediaToRenderWithUrl.map((media, mediaIndex) => {
-                                const mediaUrl = media.url!;
-                                const isVideo = media.contentType?.toLowerCase().startsWith("video/") ||
-                                    /\.(mp4|m4v|mov|webm|ogg)(?:[?#]|$)/i.test(mediaUrl);
-                                const isPortraitMedia = (media.width ?? 0) < (media.height ?? 0);
+                    const mediaColumn = mediaToRenderWithUrl.length > 0 || embeddedMediaCode ? (
+                        <div className={`${columnWidthClass} space-y-6`}>
+                            {mediaToRenderWithUrl.length > 0 && (
+                                <div className={sideBySideMedia ? "grid grid-cols-1 gap-6 lg:grid-cols-2" : "space-y-6"}>
+                                    {mediaToRenderWithUrl.map((media, mediaIndex) => {
+                                        const mediaUrl = media.url!;
+                                        const isVideo = media.contentType?.toLowerCase().startsWith("video/") ||
+                                            /\.(mp4|m4v|mov|webm|ogg)(?:[?#]|$)/i.test(mediaUrl);
+                                        const isPortraitMedia = (media.width ?? 0) < (media.height ?? 0);
 
-                                return isVideo ? (
-                                    <video
-                                        key={`${mediaUrl}-${mediaIndex}`}
-                                        className={`single-motion-media__scroll-video w-full rounded-lg${isPortraitMedia ? " single-motion-media__visual-development-video--portrait" : ""}`}
-                                        poster={item.vdMotionMediaVideoImage?.url || "/video_poster_default.png"}
-                                        loop
-                                        muted
-                                        playsInline
-                                        tabIndex={0}
-                                        onClick={(event) => {
-                                            event.currentTarget.controls = true;
-                                        }}
-                                        onFocus={(event) => {
-                                            event.currentTarget.controls = true;
-                                        }}
-                                        onPointerEnter={(event) => {
-                                            if (event.pointerType === "mouse") {
-                                                event.currentTarget.controls = true;
-                                            }
-                                        }}
-                                    >
-                                        <source src={mediaUrl} type={media.contentType ?? undefined} />
-                                        Your browser does not support the video tag.
-                                    </video>
-                                ) : (
-                                    <Image
-                                        key={`${mediaUrl}-${mediaIndex}`}
-                                        alt={media.title ?? item.title ?? ""}
-                                        src={mediaUrl}
-                                        width={media.width || 1200}
-                                        height={media.height || 800}
-                                        sizes="(max-width: 768px) 100vw, 50vw"
-                                        className={`h-auto w-full rounded-lg ${sideBySideMedia ? "lg:max-h-[60vh] lg:object-contain" : ""}`}
-                                    />
-                                );
-                            })}
+                                        return isVideo ? (
+                                            <video
+                                                key={`${mediaUrl}-${mediaIndex}`}
+                                                className={`single-motion-media__scroll-video w-full rounded-lg${isPortraitMedia ? " single-motion-media__visual-development-video--portrait" : ""}`}
+                                                poster={item.vdMotionMediaVideoImage?.url || "/video_poster_default.png"}
+                                                loop
+                                                muted
+                                                playsInline
+                                                tabIndex={0}
+                                                onClick={(event) => {
+                                                    event.currentTarget.controls = true;
+                                                }}
+                                                onFocus={(event) => {
+                                                    event.currentTarget.controls = true;
+                                                }}
+                                                onPointerEnter={(event) => {
+                                                    if (event.pointerType === "mouse") {
+                                                        event.currentTarget.controls = true;
+                                                    }
+                                                }}
+                                            >
+                                                <source src={mediaUrl} type={media.contentType ?? undefined} />
+                                                Your browser does not support the video tag.
+                                            </video>
+                                        ) : (
+                                            <Image
+                                                key={`${mediaUrl}-${mediaIndex}`}
+                                                alt={media.title ?? item.title ?? ""}
+                                                src={mediaUrl}
+                                                width={media.width || 1200}
+                                                height={media.height || 800}
+                                                sizes="(max-width: 768px) 100vw, 50vw"
+                                                className={`h-auto w-full rounded-lg ${sideBySideMedia ? "lg:max-h-[60vh] lg:object-contain" : ""}`}
+                                            />
+                                        );
+                                    })}
+                                </div>
+                            )}
+                            {embeddedMediaCode && (
+                                <div
+                                    className={`video-container single-motion-media__visual-development-embed${isPortraitEmbeddedMedia ? " single-motion-media__visual-development-embed--portrait" : ""}`}
+                                    style={embeddedMediaStyle}
+                                    dangerouslySetInnerHTML={{ __html: embeddedMediaCode }}
+                                    suppressHydrationWarning
+                                />
+                            )}
                         </div>
-                    ) : embeddedMediaCode ? (
-                        <div
-                            className={`${columnWidthClass} video-container single-motion-media__visual-development-embed${isPortraitEmbeddedMedia ? " single-motion-media__visual-development-embed--portrait" : ""}`}
-                            style={embeddedMediaStyle}
-                            dangerouslySetInnerHTML={{ __html: embeddedMediaCode }}
-                            suppressHydrationWarning
-                        />
                     ) : null;
 
                     return (
