@@ -73,10 +73,10 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
     const posterAttr = "motionMediaVideoImage" in motionMediaPiece && motionMediaPiece.motionMediaVideoImage !== null ? motionMediaPiece.motionMediaVideoImage.url : "/video_poster_default.png";
     console.log("motionMediaPiece", motionMediaPiece);
     const embeddedVideoDimensions = getEmbeddedVideoDimensions(embeddedVideoCode);
-    const isPortraitEmbed = embeddedVideoDimensions !== null &&
-        embeddedVideoDimensions.width < embeddedVideoDimensions.height;
+    const isPortraitOrSquareEmbed = embeddedVideoDimensions !== null &&
+        embeddedVideoDimensions.width <= embeddedVideoDimensions.height;
     const embeddedVideoStyle: CSSProperties & { "--primary-embed-max-width"?: string } = {};
-    embeddedVideoStyle["--primary-embed-max-width"] = isPortraitEmbed && embeddedVideoDimensions
+    embeddedVideoStyle["--primary-embed-max-width"] = isPortraitOrSquareEmbed && embeddedVideoDimensions
         ? `${(embeddedVideoDimensions.width / embeddedVideoDimensions.height) * 55}dvh`
         : "75vw";
     if (embeddedVideoDimensions) {
