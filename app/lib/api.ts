@@ -95,6 +95,20 @@ const MOTION_MEDIA_PIECE_GRAPHQL_FIELDS = `
       }
       embeddedMedia {
         json
+        links {
+          assets {
+            block {
+              sys {
+                id
+              }
+              url
+              width
+              height
+              title
+              contentType
+            }
+          }
+        }
       }
     }
   }

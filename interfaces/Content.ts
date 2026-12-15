@@ -47,6 +47,20 @@ export interface VisualDevelopmentItem {
     } | null;
     embeddedMedia?: {
         json?: any;
+        links?: {
+            assets?: {
+                block?: {
+                    sys?: {
+                        id?: string;
+                    };
+                    url?: string | null;
+                    width?: number | null;
+                    height?: number | null;
+                    title?: string | null;
+                    contentType?: string | null;
+                }[];
+            };
+        };
     } | null;
 }
 
