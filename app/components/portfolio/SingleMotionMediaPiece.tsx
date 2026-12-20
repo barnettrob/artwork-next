@@ -124,15 +124,19 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
                 }
 
                 const video = entry.target;
-                if (entry.isIntersecting && entry.intersectionRatio >= 0.25) {
-                    visibleVideos.add(video);
-                    playVisibleVideo(video);
+                if (entry.isIntersecting) {
+                    if (entry.intersectionRatio >= 0.25) {
+                        visibleVideos.add(video);
+                        playVisibleVideo(video);
+                    } else if (!visibleVideos.has(video)) {
+                        video.pause();
+                    }
                 } else {
                     visibleVideos.delete(video);
                     video.pause();
                 }
             });
-        }, { threshold: 0.25 });
+        }, { threshold: [0, 0.25] });
 
         const resumeVisibleVideos = () => {
             if (document.visibilityState !== "visible") {
@@ -153,7 +157,7 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
                 const visibleRatio = bounds.width > 0 && bounds.height > 0
                     ? (visibleWidth * visibleHeight) / (bounds.width * bounds.height)
                     : 0;
-                if (visibleRatio >= 0.25) {
+                if (visibleRatio >= 0.25 || (visibleVideos.has(video) && visibleRatio > 0)) {
                     visibleVideos.add(video);
                     playVisibleVideo(video);
                 } else {
