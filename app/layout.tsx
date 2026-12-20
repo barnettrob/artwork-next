@@ -20,7 +20,6 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${inter.className} flex flex-col min-h-screen`}>
-        <a className="skip-link" href="#main-content">Skip to main content</a>
         <Header />
         <main id="main-content" className="flex-1" tabIndex={-1}>
           {children}
