@@ -136,7 +136,7 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
             )}
             <div className="w-full mb-6">
                 {embeddedVideoCode === "" ? (
-                    <video className={`single-motion-media__scroll-video single-motion-media__primary-video block h-auto w-full${isPortraitMotionVideo ? " single-motion-media__primary-video--portrait" : ""}`} poster={posterAttr} controls muted playsInline>
+                    <video className={`single-motion-media__scroll-video single-motion-media__primary-video block h-auto w-full${isPortraitMotionVideo ? " single-motion-media__primary-video--portrait" : ""}`} poster={posterAttr} controls autoPlay loop muted playsInline>
                         <source src={motionMediaPiece?.motionMedia?.url} type="video/mp4" />
                         Your browser does not support the video tag.
                     </video>
