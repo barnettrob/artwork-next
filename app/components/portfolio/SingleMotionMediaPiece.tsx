@@ -96,6 +96,27 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
         }
 
         const videos = container.querySelectorAll<HTMLVideoElement>(".single-motion-media__scroll-video");
+        const visibleVideos = new Set<HTMLVideoElement>();
+        const playVisibleVideo = (video: HTMLVideoElement, retryAfterAbort = true) => {
+            if (!video.paused || document.visibilityState !== "visible") {
+                return;
+            }
+
+            video.muted = true;
+            void video.play().catch((error: unknown) => {
+                if (error instanceof DOMException && error.name === "AbortError") {
+                    if (retryAfterAbort && visibleVideos.has(video)) {
+                        window.setTimeout(() => {
+                            if (visibleVideos.has(video) && video.paused) {
+                                playVisibleVideo(video, false);
+                            }
+                        }, 0);
+                    }
+                    return;
+                }
+                console.error("Unable to autoplay a visible video.", error);
+            });
+        };
         const observer = new IntersectionObserver((entries) => {
             entries.forEach((entry) => {
                 if (!(entry.target instanceof HTMLVideoElement)) {
@@ -104,22 +125,52 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
 
                 const video = entry.target;
                 if (entry.isIntersecting && entry.intersectionRatio >= 0.25) {
-                    video.muted = true;
-                    void video.play().catch((error: unknown) => {
-                        if (error instanceof DOMException && error.name === "AbortError") {
-                            return;
-                        }
-                        console.error("Unable to autoplay a visible video.", error);
-                    });
+                    visibleVideos.add(video);
+                    playVisibleVideo(video);
                 } else {
+                    visibleVideos.delete(video);
                     video.pause();
                 }
             });
         }, { threshold: 0.25 });
 
+        const resumeVisibleVideos = () => {
+            if (document.visibilityState !== "visible") {
+                visibleVideos.forEach((video) => video.pause());
+                return;
+            }
+
+            videos.forEach((video) => {
+                const bounds = video.getBoundingClientRect();
+                const visibleWidth = Math.max(
+                    0,
+                    Math.min(bounds.right, window.innerWidth) - Math.max(bounds.left, 0)
+                );
+                const visibleHeight = Math.max(
+                    0,
+                    Math.min(bounds.bottom, window.innerHeight) - Math.max(bounds.top, 0)
+                );
+                const visibleRatio = bounds.width > 0 && bounds.height > 0
+                    ? (visibleWidth * visibleHeight) / (bounds.width * bounds.height)
+                    : 0;
+                if (visibleRatio >= 0.25) {
+                    visibleVideos.add(video);
+                    playVisibleVideo(video);
+                } else {
+                    visibleVideos.delete(video);
+                    video.pause();
+                }
+            });
+        };
+
         videos.forEach((video) => observer.observe(video));
+        document.addEventListener("visibilitychange", resumeVisibleVideos);
+        window.addEventListener("pageshow", resumeVisibleVideos);
         return () => {
             observer.disconnect();
+            document.removeEventListener("visibilitychange", resumeVisibleVideos);
+            window.removeEventListener("pageshow", resumeVisibleVideos);
+            visibleVideos.clear();
             videos.forEach((video) => video.pause());
         };
     }, []);
@@ -213,6 +264,7 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
                                                 key={`${mediaUrl}-${mediaIndex}`}
                                                 className={`single-motion-media__scroll-video w-full rounded-lg${isPortraitMedia ? " single-motion-media__visual-development-video--portrait" : ""}`}
                                                 poster={item.vdMotionMediaVideoImage?.url || "/video_poster_default.png"}
+                                                autoPlay
                                                 loop
                                                 muted
                                                 playsInline
