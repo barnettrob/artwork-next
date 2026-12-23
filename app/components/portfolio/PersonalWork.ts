@@ -2,8 +2,10 @@ import { getAllArtwork, getPlayArtworkOrder } from "@/app/lib/api";
 import { orderArtworkContent } from "@/app/lib/orderArtworkContent";
 
 const PersonalWork = async () => {
-  const images = await getAllArtwork();
-  const playArtworkOrderObj = await getPlayArtworkOrder();
+  const [images, playArtworkOrderObj] = await Promise.all([
+    getAllArtwork(),
+    getPlayArtworkOrder(),
+  ]);
 
   const order: string[] = [];
   if (Array.isArray(playArtworkOrderObj)) {

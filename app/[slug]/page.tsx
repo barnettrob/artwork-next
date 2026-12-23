@@ -10,10 +10,12 @@ interface MotionMediaPageProps {
 const MotionMediaPiece = async ({ params }: MotionMediaPageProps) => {
     const { slug } = await params;
 
-    const motionMediaPiece = await getMotionMediaPiece(slug);
-    // Need all content data for single piece if we want 
+    // Need all content data for single piece if we want
     // a pagination to the next motion media piece.
-    const motionMediaAllContent = await MotionMediaListContent();
+    const [motionMediaPiece, motionMediaAllContent] = await Promise.all([
+      getMotionMediaPiece(slug),
+      MotionMediaListContent(),
+    ]);
 
     if (!motionMediaPiece) {
         return <PageNotFound />;
