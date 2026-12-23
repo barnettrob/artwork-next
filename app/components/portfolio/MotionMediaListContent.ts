@@ -2,8 +2,10 @@ import { getAllMotionMediaPieces, getMotionMediaOrder } from '@/app/lib/api';
 import { orderMotionMediaContent } from '@/app/lib/orderMotionMediaContent';
 
 const MotionMediaListContent = async () => {
-    const motionMediaPieces = await getAllMotionMediaPieces();
-    const motionMediaOrderObj = await getMotionMediaOrder();
+    const [motionMediaPieces, motionMediaOrderObj] = await Promise.all([
+        getAllMotionMediaPieces(),
+        getMotionMediaOrder(),
+    ]);
     let order = [];
     for (const key in motionMediaOrderObj) {
         if (motionMediaOrderObj.hasOwnProperty(key)) {

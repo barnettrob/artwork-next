@@ -1,11 +1,13 @@
 'use client';
 import Link from 'next/link';
 import Image from "next/image";
+import { preload } from "react-dom";
 import { documentToReactComponents } from "@contentful/rich-text-react-renderer";
 import BackToTop from '../icons/BackToTop';
 import { MotionMediaContentShort, SingleMotionMediaPieceContent, VisualDevelopmentItem } from '@/interfaces/Content';
 import { getNextAndPreviousSlugs } from '../../lib/motionMediaPagination';
 import Chevron from '../icons/Chevron';
+import { optimizeContentfulImageUrl } from '../../lib/contentfulImage';
 import type { CSSProperties } from "react";
 import { useEffect, useRef } from "react";
 
@@ -70,8 +72,9 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
         }
     }
 
-    const posterAttr = "motionMediaVideoImage" in motionMediaPiece && motionMediaPiece.motionMediaVideoImage !== null ? motionMediaPiece.motionMediaVideoImage.url : "/video_poster_default.png";
-    console.log("motionMediaPiece", motionMediaPiece);
+    const posterAttr = "motionMediaVideoImage" in motionMediaPiece && motionMediaPiece.motionMediaVideoImage !== null
+        ? optimizeContentfulImageUrl(motionMediaPiece.motionMediaVideoImage.url, 1920, motionMediaPiece.motionMediaVideoImage.width)
+        : "/video_poster_default.png";
     const embeddedVideoDimensions = getEmbeddedVideoDimensions(embeddedVideoCode);
     const isPortraitEmbed = embeddedVideoDimensions !== null &&
         embeddedVideoDimensions.width < embeddedVideoDimensions.height;
@@ -88,6 +91,10 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
     }
     const isPortraitMotionVideo = embeddedVideoCode === "" &&
         (motionMediaPiece.motionMedia?.width ?? 0) < (motionMediaPiece.motionMedia?.height ?? 0);
+    if (embeddedVideoCode === "") {
+        // The primary video's poster is the main above-the-fold image on this page.
+        preload(posterAttr, { as: "image", fetchPriority: "high" });
+    }
 
     useEffect(() => {
         const container = motionMediaContainerRef.current;
@@ -167,11 +174,32 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
             });
         };
 
-        videos.forEach((video) => observer.observe(video));
+        // Visual development videos render with preload="metadata" so they don't compete
+        // with the primary video on page load; start buffering each one fully when it
+        // gets within about 1.5 screens of the viewport.
+        const preloadObserver = new IntersectionObserver((entries) => {
+            entries.forEach((entry) => {
+                if (!entry.isIntersecting || !(entry.target instanceof HTMLVideoElement)) {
+                    return;
+                }
+
+                const video = entry.target;
+                preloadObserver.unobserve(video);
+                if (video.preload !== "auto") {
+                    video.preload = "auto";
+                }
+            });
+        }, { rootMargin: "150% 0px" });
+
+        videos.forEach((video) => {
+            preloadObserver.observe(video);
+            observer.observe(video);
+        });
         document.addEventListener("visibilitychange", resumeVisibleVideos);
         window.addEventListener("pageshow", resumeVisibleVideos);
         return () => {
             observer.disconnect();
+            preloadObserver.disconnect();
             document.removeEventListener("visibilitychange", resumeVisibleVideos);
             window.removeEventListener("pageshow", resumeVisibleVideos);
             visibleVideos.clear();
@@ -191,7 +219,7 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
             )}
             <div className="w-full mb-6">
                 {embeddedVideoCode === "" ? (
-                    <video className={`single-motion-media__scroll-video single-motion-media__primary-video block h-auto w-full${isPortraitMotionVideo ? " single-motion-media__primary-video--portrait" : ""}`} poster={posterAttr} controls autoPlay loop muted playsInline>
+                    <video className={`single-motion-media__scroll-video single-motion-media__primary-video block h-auto w-full${isPortraitMotionVideo ? " single-motion-media__primary-video--portrait" : ""}`} poster={posterAttr} controls autoPlay loop muted playsInline preload="auto">
                         <source src={motionMediaPiece?.motionMedia?.url} type="video/mp4" />
                         Your browser does not support the video tag.
                     </video>
@@ -267,8 +295,10 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
                                             <video
                                                 key={`${mediaUrl}-${mediaIndex}`}
                                                 className={`single-motion-media__scroll-video w-full rounded-lg${isPortraitMedia ? " single-motion-media__visual-development-video--portrait" : ""}`}
-                                                poster={item.vdMotionMediaVideoImage?.url || "/video_poster_default.png"}
-                                                autoPlay
+                                                poster={item.vdMotionMediaVideoImage?.url
+                                                    ? optimizeContentfulImageUrl(item.vdMotionMediaVideoImage.url, 1600, item.vdMotionMediaVideoImage.width)
+                                                    : "/video_poster_default.png"}
+                                                preload="metadata"
                                                 loop
                                                 muted
                                                 playsInline

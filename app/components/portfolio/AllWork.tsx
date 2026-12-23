@@ -2,8 +2,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from "next/image";
+import { preload } from "react-dom";
 import BackToTop from '../icons/BackToTop';
 import ImageOverlay from './ImageOverlay';
+import { optimizeContentfulImageUrl } from '@/app/lib/contentfulImage';
+
+// The first few items are rendered so they start loading straight from the
+// server HTML, without waiting for hydration and the IntersectionObserver.
+const PRIORITY_ITEM_COUNT = 3;
 
 interface PortfolioImages {
     url: string;
@@ -16,7 +22,7 @@ interface PortfolioImagesProps {
     layout?: "grid" | "masonry";
 }
 
-const prepareFramerateEmbedForScroll = (embedCode: string) => embedCode.replace(
+const prepareFramerateEmbedForScroll = (embedCode: string, loadImmediately = false) => embedCode.replace(
     /(<iframe\b[^>]*?)\s+src=(["'])([^"']+)\2([^>]*>)/gi,
     (iframeTag, iframeStart: string, quote: string, source: string, iframeEnd: string) => {
         const decodedSource = source.replace(/&amp;/g, "&");
@@ -36,7 +42,10 @@ const prepareFramerateEmbedForScroll = (embedCode: string) => embedCode.replace(
         embedUrl.searchParams.set("loop", "1");
         embedUrl.searchParams.set("muted", "1");
         const lazySource = embedUrl.toString().replace(/&/g, "&amp;");
-        return `${iframeStart} data-scroll-play-src=${quote}${lazySource}${quote}${iframeEnd}`;
+        // Priority embeds keep a real src so the browser loads them during HTML parsing;
+        // the data attribute still lets the scroll observers unload/reload them later.
+        const eagerSource = loadImmediately ? ` src=${quote}${lazySource}${quote}` : "";
+        return `${iframeStart}${eagerSource} data-scroll-play-src=${quote}${lazySource}${quote}${iframeEnd}`;
     }
 );
 
@@ -96,6 +105,29 @@ const AllWork = (props: PortfolioImagesProps) => {
                 }
             });
         });
+        // Start buffering videos about one screen before they scroll into view so
+        // they are ready to play when they appear (they render with preload="none").
+        const videoPreloadObserver = new IntersectionObserver((entries) => {
+            entries.forEach((entry) => {
+                if (!entry.isIntersecting || !(entry.target instanceof HTMLVideoElement)) {
+                    return;
+                }
+
+                const video = entry.target;
+                videoPreloadObserver.unobserve(video);
+                if (video.preload === "auto") {
+                    return;
+                }
+                video.preload = "auto";
+                if (
+                    video.paused &&
+                    video.readyState === HTMLMediaElement.HAVE_NOTHING &&
+                    video.networkState !== HTMLMediaElement.NETWORK_LOADING
+                ) {
+                    video.load();
+                }
+            });
+        }, { rootMargin: "100% 0px" });
         const embedPreloadObserver = new IntersectionObserver((entries) => {
             entries.forEach((entry) => {
                 if (!entry.isIntersecting || !(entry.target instanceof HTMLIFrameElement)) {
@@ -121,6 +153,7 @@ const AllWork = (props: PortfolioImagesProps) => {
             artworkGrid.querySelectorAll<HTMLVideoElement>(".artwork-scroll-video").forEach((video) => {
                 if (!videos.has(video)) {
                     videos.add(video);
+                    videoPreloadObserver.observe(video);
                     observer.observe(video);
                 }
             });
@@ -139,6 +172,7 @@ const AllWork = (props: PortfolioImagesProps) => {
 
         return () => {
             observer.disconnect();
+            videoPreloadObserver.disconnect();
             embedPreloadObserver.disconnect();
             embedUnloadObserver.disconnect();
             mutationObserver.disconnect();
@@ -187,7 +221,8 @@ const AllWork = (props: PortfolioImagesProps) => {
             ref={artworkGridRef}
             className={layout === "masonry" ? "artwork-masonry-grid" : "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4"}
         >
-            {images.map((post: any) => {
+            {images.map((post: any, index: number) => {
+                const isPriorityItem = index < PRIORITY_ITEM_COUNT;
                 let embeddedVideoCode = "";
                 let embeddedVideo = post.embeddedVideo;
 
@@ -216,7 +251,13 @@ const AllWork = (props: PortfolioImagesProps) => {
                 );
                 let artwork = <></>
                 if (isVideo) {
-                    const posterAttr = "videoImage" in post && post.videoImage !== null ? post.videoImage.url : "/video_poster_default.png";
+                    const posterAttr = "videoImage" in post && post.videoImage !== null
+                        ? optimizeContentfulImageUrl(post.videoImage.url, 1080, post.videoImage.width)
+                        : "/video_poster_default.png";
+                    if (index === 0) {
+                        // The first poster is usually the largest thing above the fold.
+                        preload(posterAttr, { as: "image", fetchPriority: "high" });
+                    }
                     artwork = (
                         <div className="video-container" style={layout === "masonry" ? { aspectRatio: artworkAspectRatio } : undefined}>
                             <video
@@ -227,7 +268,8 @@ const AllWork = (props: PortfolioImagesProps) => {
                                 loop
                                 muted
                                 playsInline
-                                preload="none"
+                                autoPlay={isPriorityItem}
+                                preload={isPriorityItem ? "auto" : "none"}
                                 tabIndex={0}
                                 onClick={(event) => {
                                     event.currentTarget.controls = true;
@@ -261,7 +303,7 @@ const AllWork = (props: PortfolioImagesProps) => {
                         <div
                             className="artwork-scroll-embed__player"
                             style={{ aspectRatio: embeddedAspectRatio, width: layout === "masonry" ? "100%" : embeddedWidth }}
-                            dangerouslySetInnerHTML={{ __html: prepareFramerateEmbedForScroll(embeddedVideoCode) }}
+                            dangerouslySetInnerHTML={{ __html: prepareFramerateEmbedForScroll(embeddedVideoCode, isPriorityItem) }}
                             suppressHydrationWarning
                         />
                     </div>
@@ -276,7 +318,11 @@ const AllWork = (props: PortfolioImagesProps) => {
                         height={post.artworkImage !== null ? post.artworkImage.height : 0}
                         placeholder='blur'
                         blurDataURL='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAA1JREFUGFdjOHf4cAUAB4QCzf7jDSoAAAAASUVORK5CYII='
-                        sizes="100vw"
+                        sizes={layout === "masonry"
+                            ? "(min-width: 1024px) 30vw, (min-width: 640px) 45vw, 90vw"
+                            : "(min-width: 768px) 33vw, (min-width: 640px) 50vw, 100vw"}
+                        loading={isPriorityItem ? "eager" : "lazy"}
+                        fetchPriority={index === 0 ? "high" : undefined}
                         className={layout === "masonry" ? "block h-auto w-full object-contain" : "h-full w-full object-cover"}
                          /></Link> : <></>
                 }
