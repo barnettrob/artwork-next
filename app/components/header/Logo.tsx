@@ -37,7 +37,7 @@ const Logo = () => {
               blurDataURL='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAA1JREFUGFdjOHf4cAUAB4QCzf7jDSoAAAAASUVORK5CYII='
               priority
               fill
-              sizes="100vw"
+              sizes="(max-width: 380px) 100vw, 380px"
               style={{
                 objectFit: "cover"
               }} />

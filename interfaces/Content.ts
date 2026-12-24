@@ -15,6 +15,7 @@ export interface SingleMotionMediaPieceContent {
     } | null;
     visualDevelopmentCollection: {
         items: VisualDevelopmentItem[];
+        total?: number;
     };
     description?: any;
     visualDevelopmentDescription?: {

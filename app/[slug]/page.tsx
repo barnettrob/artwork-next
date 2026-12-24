@@ -1,10 +1,20 @@
-import { getMotionMediaPiece } from "../lib/api";
+import { getAllMotionMediaPieces, getMotionMediaPiece } from "../lib/api";
 import PageNotFound from "../components/PageNotFound";
 import SingleMotionMediaPiece from "../components/portfolio/SingleMotionMediaPiece";
 import MotionMediaListContent from "../components/portfolio/MotionMediaListContent";
 
 interface MotionMediaPageProps {
   params: Promise<{ slug: string }>;
+}
+
+export async function generateStaticParams() {
+    const motionMediaPieces = await getAllMotionMediaPieces();
+
+    return Array.isArray(motionMediaPieces)
+      ? motionMediaPieces.flatMap((piece) =>
+          typeof piece?.slug === "string" ? [{ slug: piece.slug }] : []
+        )
+      : [];
 }
 
 const MotionMediaPiece = async ({ params }: MotionMediaPageProps) => {
@@ -23,6 +33,7 @@ const MotionMediaPiece = async ({ params }: MotionMediaPageProps) => {
 
   return (
     <SingleMotionMediaPiece 
+      key={slug}
       content={motionMediaPiece} 
       allContent={motionMediaAllContent} 
       slug={slug}

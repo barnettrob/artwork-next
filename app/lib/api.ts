@@ -1,4 +1,5 @@
 import { Config } from "../../config"
+import { VISUAL_DEVELOPMENT_PAGE_SIZE } from "./scrollPagination";
 // Set a variable that contains all the fields needed for articles when a fetch for
 // content is performed
 const ARTWORK_GRAPHQL_FIELDS = `
@@ -16,7 +17,6 @@ const ARTWORK_GRAPHQL_FIELDS = `
   embeddedVideo {
     json
   }
-  shortDescription
 `;
 
 const PAGE_GRAPHQL_FIELDS = `
@@ -47,6 +47,47 @@ const MOTION_MEDIA_LIST_GRAPHQL_FIELDS = `
   }
 `
 
+const VISUAL_DEVELOPMENT_ITEM_GRAPHQL_FIELDS = `
+  title
+  description {
+    json
+  }
+  vdMotionMediaVideoImage {
+    url
+    width
+    height
+    title
+  }
+  mediaPosition
+  oppositeMedia
+  mediaManyCollection {
+    items {
+      url
+      width
+      height
+      title
+      contentType
+    }
+  }
+  embeddedMedia {
+    json
+    links {
+      assets {
+        block {
+          sys {
+            id
+          }
+          url
+          width
+          height
+          title
+          contentType
+        }
+      }
+    }
+  }
+`;
+
 const MOTION_MEDIA_PIECE_GRAPHQL_FIELDS = `
   title
   slug
@@ -70,46 +111,10 @@ const MOTION_MEDIA_PIECE_GRAPHQL_FIELDS = `
   visualDevelopmentDescription {
     json
   }
-  visualDevelopmentCollection {
+  visualDevelopmentCollection(limit: ${VISUAL_DEVELOPMENT_PAGE_SIZE}) {
+    total
     items {
-      title
-      description {
-        json
-      }
-      vdMotionMediaVideoImage {
-        url
-        width
-        height
-        title
-      }
-      mediaPosition
-      oppositeMedia
-      mediaManyCollection {
-        items {
-          url
-          width
-          height
-          title
-          contentType
-        }
-      }
-      embeddedMedia {
-        json
-        links {
-          assets {
-            block {
-              sys {
-                id
-              }
-              url
-              width
-              height
-              title
-              contentType
-            }
-          }
-        }
-      }
+      ${VISUAL_DEVELOPMENT_ITEM_GRAPHQL_FIELDS}
     }
   }
 `;
@@ -143,17 +148,19 @@ const PLAY_ORDERING_GRAPHQL_FIELDS = `
   title
 `
 
-async function fetchGraphQL(query: string, preview = false, cacheTags: string[], vars: string[] = []) {
+async function fetchGraphQL(
+  query: string,
+  preview = false,
+  cacheTags: string[],
+  variables: Record<string, string | number | string[]> = {}
+) {
   if (typeof Config.contentful.spaceId === "undefined") {
     return false;
   }
 
-  let ids: string[] = [];
-  for (const id in vars) {
-    ids.push(vars[id]);
-  }
-
-  const body = ids.length > 0 ? JSON.stringify({ query, variables: { ids } }) : JSON.stringify({ query });
+  const body = Object.keys(variables).length > 0
+    ? JSON.stringify({ query, variables })
+    : JSON.stringify({ query });
 
   return fetch(
    `https://graphql.contentful.com/content/v1/spaces/${Config.contentful.spaceId}`,
@@ -370,19 +377,45 @@ export async function getMotionMediaPiece(
   isDraftMode = false
 ) {
   const motionMediaPiece = await fetchGraphQL(
-    `query {
-      motionMediaPieceCollection(where: {slug: "${slug}"}, limit: 1) {
+    `query GetMotionMediaPiece($slug: String!) {
+      motionMediaPieceCollection(where: {slug: $slug}, limit: 1) {
         items {
           ${MOTION_MEDIA_PIECE_GRAPHQL_FIELDS}
         }
       }
     }`,
-    // Pass the slug as a variable
     isDraftMode,
-    ["motion-media-piece"]
+    ["motion-media-piece"],
+    { slug }
   );
 
   return motionMediaPiece?.data?.motionMediaPieceCollection?.items[0];
+}
+
+export async function getVisualDevelopmentPage(
+  slug: string,
+  skip: number,
+  limit: number
+) {
+  const visualDevelopmentPage = await fetchGraphQL(
+    `query GetVisualDevelopmentPage($slug: String!, $skip: Int!, $limit: Int!) {
+      motionMediaPieceCollection(where: {slug: $slug}, limit: 1) {
+        items {
+          visualDevelopmentCollection(skip: $skip, limit: $limit) {
+            total
+            items {
+              ${VISUAL_DEVELOPMENT_ITEM_GRAPHQL_FIELDS}
+            }
+          }
+        }
+      }
+    }`,
+    false,
+    ["motion-media-piece"],
+    { slug, skip, limit }
+  );
+
+  return visualDevelopmentPage?.data?.motionMediaPieceCollection?.items[0]?.visualDevelopmentCollection;
 }
 
 // Probably deprecated but leaving for now just in case.
@@ -410,7 +443,7 @@ export async function getVisualDevelopmentReferences(
     }`,
     isDraftMode,
     ["visual-development-references"],
-    ids
+    { ids }
   );
 
   return visualDevelopmentReferences?.data?.visualDevelopmentCollection?.items;

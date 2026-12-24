@@ -1,16 +1,22 @@
-import type { ComponentProps } from 'react';
-import PersonalWork from '../components/portfolio/PersonalWork';
-import AllWork from '../components/portfolio/AllWork'
+import AllWork from '../components/portfolio/AllWork';
+import { getArtworkFeedPage } from '../lib/artworkFeed';
+import { ARTWORK_PAGE_SIZE } from '../lib/scrollPagination';
 
 export default async function Home() {
-  const images = await PersonalWork() as unknown as ComponentProps<typeof AllWork>['images'];
+  const { items, total } = await getArtworkFeedPage("play", 0, ARTWORK_PAGE_SIZE);
   const title = "Play";
 
   return (
     <div>
       <div className='p-6 font-extralight personal-work'>
         <h1 className='text-center mb-2'>{title}</h1>
-        <AllWork images={images} layout="masonry" />
+        <AllWork
+          key="play"
+          images={items}
+          layout="masonry"
+          feed="play"
+          hasMore={items.length < total}
+        />
       </div>
     </div>
   )
