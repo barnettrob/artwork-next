@@ -1,4 +1,3 @@
-'use client'
 import BackToTop from '../icons/BackToTop';
 import { ReelContent } from '@/interfaces/Content';
 

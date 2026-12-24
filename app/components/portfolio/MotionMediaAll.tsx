@@ -1,4 +1,3 @@
-'use client'
 import Link from 'next/link';
 import Image from "next/image";
 import BackToTop from '../icons/BackToTop';
@@ -11,6 +10,9 @@ interface MotionMediaImageProps {
 
 const MotionMediaAll = ( props: MotionMediaImageProps ) => {
     const content = props.content;
+    const imageSizes = content.length >= 3
+        ? "(min-width: 768px) 33vw, (min-width: 640px) 50vw, 100vw"
+        : "(min-width: 768px) 37.5vw, (min-width: 640px) 50vw, 100vw";
 
     return (
         <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${
@@ -42,7 +44,7 @@ const MotionMediaAll = ( props: MotionMediaImageProps ) => {
                                     height={imageHeight}
                                     placeholder='blur'
                                     blurDataURL='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAA1JREFUGFdjOHf4cAUAB4QCzf7jDSoAAAAASUVORK5CYII='
-                                    sizes="100vw"
+                                    sizes={imageSizes}
                                     className='h-full w-full object-cover'
                                 />
                                 <div

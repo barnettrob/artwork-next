@@ -6,10 +6,11 @@ import { preload } from "react-dom";
 import BackToTop from '../icons/BackToTop';
 import ImageOverlay from './ImageOverlay';
 import { optimizeContentfulImageUrl } from '@/app/lib/contentfulImage';
+import { type ArtworkFeed } from '@/app/lib/artworkFeed';
+import { SCROLL_LOAD_ROOT_MARGIN } from '@/app/lib/scrollPagination';
 
-// The first few items are rendered so they start loading straight from the
-// server HTML, without waiting for hydration and the IntersectionObserver.
-const PRIORITY_ITEM_COUNT = 3;
+// Prioritize only the first item so additional media does not compete with LCP.
+const PRIORITY_ITEM_COUNT = 1;
 
 interface PortfolioImages {
     url: string;
@@ -17,8 +18,35 @@ interface PortfolioImages {
     height: number;
 }
 
+interface ArtworkItem {
+    title?: string | null;
+    artworkImage: PortfolioImages | null;
+    videoImage?: PortfolioImages | null;
+    embeddedVideo?: unknown;
+}
+
+const isPortfolioImage = (value: unknown): value is PortfolioImages =>
+    typeof value === "object" &&
+    value !== null &&
+    "url" in value &&
+    typeof value.url === "string" &&
+    "width" in value &&
+    typeof value.width === "number" &&
+    "height" in value &&
+    typeof value.height === "number";
+
+const isArtworkItem = (value: unknown): value is ArtworkItem =>
+    typeof value === "object" &&
+    value !== null &&
+    "artworkImage" in value &&
+    (value.artworkImage === null || isPortfolioImage(value.artworkImage)) &&
+    (!("title" in value) || value.title === null || typeof value.title === "string") &&
+    (!("videoImage" in value) || value.videoImage === null || isPortfolioImage(value.videoImage));
+
 interface PortfolioImagesProps {
-    images: PortfolioImages[];
+    images: ArtworkItem[];
+    feed: ArtworkFeed;
+    hasMore: boolean;
     layout?: "grid" | "masonry";
 }
 
@@ -59,8 +87,37 @@ const getEmbeddedVideoDimensions = (embedCode: string) => {
     return width > 0 && height > 0 ? { width, height } : null;
 };
 
+const getEmbeddedVideoCode = (embeddedVideo: unknown) => {
+    if (typeof embeddedVideo !== "object" || embeddedVideo === null || !("json" in embeddedVideo)) {
+        return "";
+    }
+
+    const json = embeddedVideo.json;
+    if (typeof json !== "object" || json === null || !("content" in json) || !Array.isArray(json.content)) {
+        return "";
+    }
+
+    const firstContent = json.content[0];
+    if (
+        typeof firstContent !== "object" ||
+        firstContent === null ||
+        !("content" in firstContent) ||
+        !Array.isArray(firstContent.content)
+    ) {
+        return "";
+    }
+
+    const firstText = firstContent.content[0];
+    return typeof firstText === "object" && firstText !== null && "value" in firstText &&
+        typeof firstText.value === "string"
+        ? firstText.value
+        : "";
+};
+
 const AllWork = (props: PortfolioImagesProps) => {
     const artworkGridRef = useRef<HTMLDivElement>(null);
+    const loadMoreRef = useRef<HTMLDivElement>(null);
+    const loadingRef = useRef(false);
     const postImageDefault = {
         height: 0,
         url: "",
@@ -70,7 +127,10 @@ const AllWork = (props: PortfolioImagesProps) => {
     const [overlayType, setOverlayType] = useState("");
     const [showOverlay, setShowOverlay] = useState(false);
     const [showModalVal, setShowModalVal] = useState("true");
-    const images = props.images;
+    const [images, setImages] = useState(props.images);
+    const [hasMore, setHasMore] = useState(props.hasMore);
+    const [isLoadingMore, setIsLoadingMore] = useState(false);
+    const [loadError, setLoadError] = useState(false);
     const layout = props.layout ?? "grid";
     const innerWidth = typeof window !== "undefined" ? window.innerWidth : 0;
 
@@ -79,6 +139,65 @@ const AllWork = (props: PortfolioImagesProps) => {
             setShowModalVal("false");
         }
     }, []);
+
+    useEffect(() => {
+        const sentinel = loadMoreRef.current;
+        if (!sentinel || !hasMore || isLoadingMore || loadError) {
+            return;
+        }
+
+        const observer = new IntersectionObserver((entries) => {
+            if (!entries.some((entry) => entry.isIntersecting) || loadingRef.current) {
+                return;
+            }
+
+            loadingRef.current = true;
+            setIsLoadingMore(true);
+            void (async () => {
+                try {
+                    const response = await fetch(
+                        `/api/artwork?feed=${props.feed}&offset=${images.length}`
+                    );
+                    if (!response.ok) {
+                        throw new Error(`Artwork request failed with status ${response.status}.`);
+                    }
+
+                    const page: unknown = await response.json();
+                    if (
+                        typeof page !== "object" ||
+                        page === null ||
+                        !("items" in page) ||
+                        !Array.isArray(page.items) ||
+                        !("hasMore" in page) ||
+                        typeof page.hasMore !== "boolean"
+                    ) {
+                        throw new Error("Artwork response did not contain a valid page.");
+                    }
+                    const items = page.items.filter(isArtworkItem);
+                    if (items.length !== page.items.length) {
+                        throw new Error("Artwork response contained invalid entries.");
+                    }
+                    if (items.length === 0 && page.hasMore) {
+                        throw new Error("Artwork response did not advance the page.");
+                    }
+
+                    setImages((currentImages) => [...currentImages, ...items]);
+                    setHasMore(page.hasMore);
+                    setLoadError(false);
+                } catch (error) {
+                    console.error("Unable to load more artwork.", error);
+                    setLoadError(true);
+                } finally {
+                    loadingRef.current = false;
+                    setIsLoadingMore(false);
+                }
+            })();
+        }, { rootMargin: SCROLL_LOAD_ROOT_MARGIN });
+
+        observer.observe(sentinel);
+        return () => observer.disconnect();
+    }, [hasMore, images.length, isLoadingMore, loadError, props.feed]);
+
 
     useEffect(() => {
         const artworkGrid = artworkGridRef.current;
@@ -185,16 +304,7 @@ const AllWork = (props: PortfolioImagesProps) => {
     const handleOverlayImage = (e: React.MouseEvent<HTMLAnchorElement, MouseEvent>, post: any) => {
         e.preventDefault();
 
-        let embeddedVideoCode = "";
-        let embeddedVideo = post.embeddedVideo;
-        if (embeddedVideo !== null && "json" in embeddedVideo && "content" in embeddedVideo.json && Array.isArray(embeddedVideo.json.content) && embeddedVideo.json.content.length > 0) {
-            const firstContent = embeddedVideo.json.content[0];
-            if ("content" in firstContent && Array.isArray(firstContent.content) && firstContent.content.length > 0) {
-                    if ("value" in firstContent.content[0]) {
-                    embeddedVideoCode = firstContent.content[0].value;
-                    }
-            }
-        }
+        const embeddedVideoCode = getEmbeddedVideoCode(post.embeddedVideo);
     
         if (embeddedVideoCode !== "" && typeof embeddedVideoCode === "string") {
             setOverlayImage(embeddedVideoCode);
@@ -221,37 +331,29 @@ const AllWork = (props: PortfolioImagesProps) => {
             ref={artworkGridRef}
             className={layout === "masonry" ? "artwork-masonry-grid" : "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4"}
         >
-            {images.map((post: any, index: number) => {
+            {images.map((post, index) => {
                 const isPriorityItem = index < PRIORITY_ITEM_COUNT;
-                let embeddedVideoCode = "";
-                let embeddedVideo = post.embeddedVideo;
-
-                if (embeddedVideo !== null && "json" in embeddedVideo && "content" in embeddedVideo.json && Array.isArray(embeddedVideo.json.content) && embeddedVideo.json.content.length > 0) {
-                    const firstContent = embeddedVideo.json.content[0];
-                    if ("content" in firstContent && Array.isArray(firstContent.content) && firstContent.content.length > 0) {
-                        if ("value" in firstContent.content[0]) {
-                            embeddedVideoCode = firstContent.content[0].value;
-                        }
-                    }
-                }
+                const embeddedVideoCode = getEmbeddedVideoCode(post.embeddedVideo);
                 let url = post.artworkImage !== null ? post.artworkImage.url : "";
                 url = url.replace(/^https?:\/\//, '');
-                let title = post.title !== null ? post.title : "";
+                let title = post.title ?? "";
 
                 const urlArray = url.split("/");
                 const isVideo = urlArray[0] === "videos.ctfassets.net" ? true : false;
                 const artworkDimensions = post.artworkImage;
-                const artworkAspectRatio = artworkDimensions?.width > 0 && artworkDimensions?.height > 0
+                const artworkAspectRatio = artworkDimensions !== null &&
+                    artworkDimensions.width > 0 &&
+                    artworkDimensions.height > 0
                     ? `${artworkDimensions.width} / ${artworkDimensions.height}`
                     : "1 / 1";
                 const embeddedVideoDimensions = getEmbeddedVideoDimensions(embeddedVideoCode);
                 const isPortraitVideo = layout === "masonry" && (
-                    (isVideo && artworkDimensions?.height > artworkDimensions?.width) ||
+                    (isVideo && artworkDimensions !== null && artworkDimensions.height > artworkDimensions.width) ||
                     (!isVideo && embeddedVideoDimensions !== null && embeddedVideoDimensions.height > embeddedVideoDimensions.width)
                 );
                 let artwork = <></>
-                if (isVideo) {
-                    const posterAttr = "videoImage" in post && post.videoImage !== null
+                if (isVideo && post.artworkImage !== null) {
+                    const posterAttr = post.videoImage
                         ? optimizeContentfulImageUrl(post.videoImage.url, 1080, post.videoImage.width)
                         : "/video_poster_default.png";
                     if (index === 0) {
@@ -353,6 +455,26 @@ const AllWork = (props: PortfolioImagesProps) => {
             />
             {!showOverlay && (
                 <BackToTop />
+            )}
+            {hasMore && (
+                <div
+                    ref={loadMoreRef}
+                    className={layout === "grid" ? "col-span-full h-px" : "h-px"}
+                    aria-hidden="true"
+                />
+            )}
+            {loadError && (
+                <div className="col-span-full py-4 text-center" role="alert">
+                    <p>More artwork could not be loaded.</p>
+                    <button type="button" className="underline" onClick={() => setLoadError(false)}>
+                        Retry
+                    </button>
+                </div>
+            )}
+            {isLoadingMore && (
+                <span className="sr-only" role="status" aria-live="polite">
+                    Loading more artwork
+                </span>
             )}
         </div>
     );

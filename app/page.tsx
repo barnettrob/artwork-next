@@ -5,8 +5,10 @@ import MotionMediaFeaturedContent from './components/portfolio/MotionMediaFeatur
 import MotionMediaAll from './components/portfolio/MotionMediaAll';
 
 export default async function Home() {
-  const reelContent = await ReelContent();
-  const motionMediaFeaturedContent = await MotionMediaFeaturedContent();
+  const [reelContent, motionMediaFeaturedContent] = await Promise.all([
+    ReelContent(),
+    MotionMediaFeaturedContent(),
+  ]);
   const featuredTitle = "Featured Work";
 
   return (

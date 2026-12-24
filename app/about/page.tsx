@@ -28,7 +28,7 @@ const About = async () => {
           placeholder='blur'
           blurDataURL='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAA1JREFUGFdjOHf4cAUAB4QCzf7jDSoAAAAASUVORK5CYII='
           priority
-          sizes="100vw"
+          sizes="(max-width: 360px) 100vw, 360px"
           style={{
             width: "100%",
             height: "auto"

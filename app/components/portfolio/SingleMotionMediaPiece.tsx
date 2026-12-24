@@ -9,7 +9,8 @@ import { getNextAndPreviousSlugs } from '../../lib/motionMediaPagination';
 import Chevron from '../icons/Chevron';
 import { optimizeContentfulImageUrl } from '../../lib/contentfulImage';
 import type { CSSProperties } from "react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { SCROLL_LOAD_ROOT_MARGIN } from "@/app/lib/scrollPagination";
 
 const getRichTextValues = (value: unknown): string[] => {
     if (Array.isArray(value)) {
@@ -37,6 +38,9 @@ const getEmbeddedVideoDimensions = (embedCode: string) => {
     return width > 0 && height > 0 ? { width, height } : null;
 };
 
+const isVisualDevelopmentItem = (value: unknown): value is VisualDevelopmentItem =>
+    typeof value === "object" && value !== null;
+
 interface SingleMotionMediaPieceProps {
     content: SingleMotionMediaPieceContent;
     allContent: MotionMediaContentShort[];
@@ -45,9 +49,19 @@ interface SingleMotionMediaPieceProps {
 
 const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
     const motionMediaContainerRef = useRef<HTMLDivElement>(null);
+    const visualDevelopmentLoadMoreRef = useRef<HTMLDivElement>(null);
+    const loadingVisualDevelopmentRef = useRef(false);
     const motionMediaPiece = props.content;
     const allContent = props.allContent;
     const slug = props.slug;
+    const initialVisualDevelopmentItems = motionMediaPiece.visualDevelopmentCollection?.items ?? [];
+    const [visualDevelopmentItems, setVisualDevelopmentItems] = useState(initialVisualDevelopmentItems);
+    const [hasMoreVisualDevelopment, setHasMoreVisualDevelopment] = useState(
+        (motionMediaPiece.visualDevelopmentCollection?.total ?? initialVisualDevelopmentItems.length) >
+            initialVisualDevelopmentItems.length
+    );
+    const [isLoadingVisualDevelopment, setIsLoadingVisualDevelopment] = useState(false);
+    const [visualDevelopmentLoadError, setVisualDevelopmentLoadError] = useState(false);
     
     // Pagination logic for next and previous pieces.
     const previousAndNextSlugs = getNextAndPreviousSlugs(allContent, slug);
@@ -58,10 +72,10 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
     const motionMediaDescription = "description" in motionMediaPiece ? motionMediaPiece.description : null;
     const motionMediaDescriptionJson = motionMediaDescription !== null && typeof motionMediaDescription === "object" && "json" in motionMediaDescription ? (motionMediaDescription.json as any) : {};
     const visualDevelopmentDescriptionJson = motionMediaPiece.visualDevelopmentDescription?.json;
-    const visualDevelopmentItems = motionMediaPiece.visualDevelopmentCollection?.items ?? [];
     const hasVisualDevelopmentDescription = getRichTextValues(visualDevelopmentDescriptionJson)
         .some((text) => text.trim() !== "");
-    const hasVisualDevelopmentContent = visualDevelopmentItems.length > 0 || hasVisualDevelopmentDescription;
+    const hasVisualDevelopmentContent = (motionMediaPiece.visualDevelopmentCollection?.total ?? visualDevelopmentItems.length) > 0 ||
+        hasVisualDevelopmentDescription;
     let embeddedVideoCode = "";
     if ("embeddedMotionMediaVideo" in motionMediaPiece && motionMediaPiece.embeddedMotionMediaVideo && "json" in motionMediaPiece.embeddedMotionMediaVideo && "content" in motionMediaPiece.embeddedMotionMediaVideo.json && Array.isArray(motionMediaPiece.embeddedMotionMediaVideo.json.content) && motionMediaPiece.embeddedMotionMediaVideo.json.content.length > 0) {
         const firstContent = motionMediaPiece.embeddedMotionMediaVideo.json.content[0];
@@ -97,12 +111,83 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
     }
 
     useEffect(() => {
+        const sentinel = visualDevelopmentLoadMoreRef.current;
+        if (
+            !sentinel ||
+            !hasMoreVisualDevelopment ||
+            isLoadingVisualDevelopment ||
+            visualDevelopmentLoadError
+        ) {
+            return;
+        }
+
+        const observer = new IntersectionObserver((entries) => {
+            if (!entries.some((entry) => entry.isIntersecting) || loadingVisualDevelopmentRef.current) {
+                return;
+            }
+
+            loadingVisualDevelopmentRef.current = true;
+            setIsLoadingVisualDevelopment(true);
+            void (async () => {
+                try {
+                    const response = await fetch(
+                        `/api/visual-development?slug=${encodeURIComponent(slug)}&offset=${visualDevelopmentItems.length}`
+                    );
+                    if (!response.ok) {
+                        throw new Error(`Visual development request failed with status ${response.status}.`);
+                    }
+
+                    const page: unknown = await response.json();
+                    if (
+                        typeof page !== "object" ||
+                        page === null ||
+                        !("items" in page) ||
+                        !Array.isArray(page.items) ||
+                        !("total" in page) ||
+                        typeof page.total !== "number" ||
+                        !("hasMore" in page) ||
+                        typeof page.hasMore !== "boolean"
+                    ) {
+                        throw new Error("Visual development response did not contain a valid page.");
+                    }
+                    const items = page.items.filter(isVisualDevelopmentItem);
+                    if (items.length !== page.items.length) {
+                        throw new Error("Visual development response contained invalid entries.");
+                    }
+                    if (items.length === 0 && page.hasMore) {
+                        throw new Error("Visual development response did not advance the page.");
+                    }
+
+                    setVisualDevelopmentItems((currentItems) => [...currentItems, ...items]);
+                    setHasMoreVisualDevelopment(page.hasMore);
+                    setVisualDevelopmentLoadError(false);
+                } catch (error) {
+                    console.error("Unable to load more visual development content.", error);
+                    setVisualDevelopmentLoadError(true);
+                } finally {
+                    loadingVisualDevelopmentRef.current = false;
+                    setIsLoadingVisualDevelopment(false);
+                }
+            })();
+        }, { rootMargin: SCROLL_LOAD_ROOT_MARGIN });
+
+        observer.observe(sentinel);
+        return () => observer.disconnect();
+    }, [
+        hasMoreVisualDevelopment,
+        isLoadingVisualDevelopment,
+        slug,
+        visualDevelopmentItems.length,
+        visualDevelopmentLoadError,
+    ]);
+
+    useEffect(() => {
         const container = motionMediaContainerRef.current;
         if (!container || typeof IntersectionObserver === "undefined") {
             return;
         }
 
-        const videos = container.querySelectorAll<HTMLVideoElement>(".single-motion-media__scroll-video");
+        const videos = new Set<HTMLVideoElement>();
         const visibleVideos = new Set<HTMLVideoElement>();
         const playVisibleVideo = (video: HTMLVideoElement, retryAfterAbort = true) => {
             if (!video.paused || document.visibilityState !== "visible") {
@@ -191,15 +276,27 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
             });
         }, { rootMargin: "150% 0px" });
 
-        videos.forEach((video) => {
-            preloadObserver.observe(video);
-            observer.observe(video);
-        });
+        const observeVideos = () => {
+            container.querySelectorAll<HTMLVideoElement>(".single-motion-media__scroll-video").forEach((video) => {
+                if (videos.has(video)) {
+                    return;
+                }
+
+                videos.add(video);
+                preloadObserver.observe(video);
+                observer.observe(video);
+            });
+        };
+        observeVideos();
+        const mutationObserver = new MutationObserver(observeVideos);
+        mutationObserver.observe(container, { childList: true, subtree: true });
+
         document.addEventListener("visibilitychange", resumeVisibleVideos);
         window.addEventListener("pageshow", resumeVisibleVideos);
         return () => {
             observer.disconnect();
             preloadObserver.disconnect();
+            mutationObserver.disconnect();
             document.removeEventListener("visibilitychange", resumeVisibleVideos);
             window.removeEventListener("pageshow", resumeVisibleVideos);
             visibleVideos.clear();
@@ -330,6 +427,26 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
                                             />
                                         );
                                     })}
+                                    {hasMoreVisualDevelopment && (
+                                        <div ref={visualDevelopmentLoadMoreRef} className="h-px" aria-hidden="true" />
+                                    )}
+                                    {visualDevelopmentLoadError && (
+                                        <div className="py-4 text-center" role="alert">
+                                            <p>More visual development content could not be loaded.</p>
+                                            <button
+                                                type="button"
+                                                className="underline"
+                                                onClick={() => setVisualDevelopmentLoadError(false)}
+                                            >
+                                                Retry
+                                            </button>
+                                        </div>
+                                    )}
+                                    {isLoadingVisualDevelopment && (
+                                        <span className="sr-only" role="status" aria-live="polite">
+                                            Loading more visual development content
+                                        </span>
+                                    )}
                                 </div>
                             )}
                             {embeddedMediaCode && (
