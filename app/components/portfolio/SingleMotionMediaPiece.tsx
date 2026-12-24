@@ -51,6 +51,7 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
     const motionMediaContainerRef = useRef<HTMLDivElement>(null);
     const visualDevelopmentLoadMoreRef = useRef<HTMLDivElement>(null);
     const loadingVisualDevelopmentRef = useRef(false);
+    const visualDevelopmentLoadFailedRef = useRef(false);
     const motionMediaPiece = props.content;
     const allContent = props.allContent;
     const slug = props.slug;
@@ -61,7 +62,6 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
             initialVisualDevelopmentItems.length
     );
     const [isLoadingVisualDevelopment, setIsLoadingVisualDevelopment] = useState(false);
-    const [visualDevelopmentLoadError, setVisualDevelopmentLoadError] = useState(false);
     
     // Pagination logic for next and previous pieces.
     const previousAndNextSlugs = getNextAndPreviousSlugs(allContent, slug);
@@ -69,25 +69,23 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
     const hasNextPiece = previousAndNextSlugs.next.slug !== "" && previousAndNextSlugs.next.title !== "";
     const hasBothPieces = hasPreviousPiece && hasNextPiece;
 
-    const motionMediaDescription = "description" in motionMediaPiece ? motionMediaPiece.description : null;
-    const motionMediaDescriptionJson = motionMediaDescription !== null && typeof motionMediaDescription === "object" && "json" in motionMediaDescription ? (motionMediaDescription.json as any) : {};
+    const rawMotionMediaDescriptionJson = motionMediaPiece.description?.json;
+    const motionMediaDescriptionJson = typeof rawMotionMediaDescriptionJson === "object" &&
+        rawMotionMediaDescriptionJson !== null
+        ? rawMotionMediaDescriptionJson
+        : {};
     const visualDevelopmentDescriptionJson = motionMediaPiece.visualDevelopmentDescription?.json;
     const hasVisualDevelopmentDescription = getRichTextValues(visualDevelopmentDescriptionJson)
         .some((text) => text.trim() !== "");
     const hasVisualDevelopmentContent = (motionMediaPiece.visualDevelopmentCollection?.total ?? visualDevelopmentItems.length) > 0 ||
         hasVisualDevelopmentDescription;
-    let embeddedVideoCode = "";
-    if ("embeddedMotionMediaVideo" in motionMediaPiece && motionMediaPiece.embeddedMotionMediaVideo && "json" in motionMediaPiece.embeddedMotionMediaVideo && "content" in motionMediaPiece.embeddedMotionMediaVideo.json && Array.isArray(motionMediaPiece.embeddedMotionMediaVideo.json.content) && motionMediaPiece.embeddedMotionMediaVideo.json.content.length > 0) {
-        const firstContent = motionMediaPiece.embeddedMotionMediaVideo.json.content[0];
-        if ("content" in firstContent && Array.isArray(firstContent.content) && firstContent.content.length > 0) { 
-            if ("value" in firstContent.content[0]) {
-            embeddedVideoCode = firstContent.content[0].value;
-            }
-        }
-    }
+    const embeddedVideoCode = getRichTextValues(
+        motionMediaPiece.embeddedMotionMediaVideo?.json?.content
+    ).join("");
 
-    const posterAttr = "motionMediaVideoImage" in motionMediaPiece && motionMediaPiece.motionMediaVideoImage !== null
-        ? optimizeContentfulImageUrl(motionMediaPiece.motionMediaVideoImage.url, 1920, motionMediaPiece.motionMediaVideoImage.width)
+    const motionMediaPosterUrl = motionMediaPiece.motionMediaVideoImage?.url;
+    const posterAttr = motionMediaPosterUrl
+        ? optimizeContentfulImageUrl(motionMediaPosterUrl, 1920, motionMediaPiece.motionMediaVideoImage?.width)
         : "/video_poster_default.png";
     const embeddedVideoDimensions = getEmbeddedVideoDimensions(embeddedVideoCode);
     const isPortraitEmbed = embeddedVideoDimensions !== null &&
@@ -105,7 +103,7 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
     }
     const isPortraitMotionVideo = embeddedVideoCode === "" &&
         (motionMediaPiece.motionMedia?.width ?? 0) < (motionMediaPiece.motionMedia?.height ?? 0);
-    if (embeddedVideoCode === "") {
+    if (embeddedVideoCode === "" && posterAttr) {
         // The primary video's poster is the main above-the-fold image on this page.
         preload(posterAttr, { as: "image", fetchPriority: "high" });
     }
@@ -114,15 +112,20 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
         const sentinel = visualDevelopmentLoadMoreRef.current;
         if (
             !sentinel ||
+            typeof IntersectionObserver === "undefined" ||
             !hasMoreVisualDevelopment ||
-            isLoadingVisualDevelopment ||
-            visualDevelopmentLoadError
+            isLoadingVisualDevelopment
         ) {
             return;
         }
 
         const observer = new IntersectionObserver((entries) => {
-            if (!entries.some((entry) => entry.isIntersecting) || loadingVisualDevelopmentRef.current) {
+            const entry = entries.find((item) => item.target === sentinel);
+            if (!entry?.isIntersecting) {
+                visualDevelopmentLoadFailedRef.current = false;
+                return;
+            }
+            if (loadingVisualDevelopmentRef.current || visualDevelopmentLoadFailedRef.current) {
                 return;
             }
 
@@ -160,10 +163,9 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
 
                     setVisualDevelopmentItems((currentItems) => [...currentItems, ...items]);
                     setHasMoreVisualDevelopment(page.hasMore);
-                    setVisualDevelopmentLoadError(false);
                 } catch (error) {
                     console.error("Unable to load more visual development content.", error);
-                    setVisualDevelopmentLoadError(true);
+                    visualDevelopmentLoadFailedRef.current = true;
                 } finally {
                     loadingVisualDevelopmentRef.current = false;
                     setIsLoadingVisualDevelopment(false);
@@ -178,7 +180,6 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
         isLoadingVisualDevelopment,
         slug,
         visualDevelopmentItems.length,
-        visualDevelopmentLoadError,
     ]);
 
     useEffect(() => {
@@ -427,26 +428,6 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
                                             />
                                         );
                                     })}
-                                    {hasMoreVisualDevelopment && (
-                                        <div ref={visualDevelopmentLoadMoreRef} className="h-px" aria-hidden="true" />
-                                    )}
-                                    {visualDevelopmentLoadError && (
-                                        <div className="py-4 text-center" role="alert">
-                                            <p>More visual development content could not be loaded.</p>
-                                            <button
-                                                type="button"
-                                                className="underline"
-                                                onClick={() => setVisualDevelopmentLoadError(false)}
-                                            >
-                                                Retry
-                                            </button>
-                                        </div>
-                                    )}
-                                    {isLoadingVisualDevelopment && (
-                                        <span className="sr-only" role="status" aria-live="polite">
-                                            Loading more visual development content
-                                        </span>
-                                    )}
                                 </div>
                             )}
                             {embeddedMediaCode && (
@@ -471,6 +452,9 @@ const SingleMotionMediaPiece = ( props: SingleMotionMediaPieceProps) => {
                         </section>
                     );
                 })}
+                {hasMoreVisualDevelopment && (
+                    <div ref={visualDevelopmentLoadMoreRef} className="h-px" aria-hidden="true" />
+                )}
             </div>
             <div className="flex justify-between gap-4 my-10">
                 {hasPreviousPiece && (

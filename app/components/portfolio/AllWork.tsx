@@ -18,30 +18,37 @@ interface PortfolioImages {
     height: number;
 }
 
+interface ArtworkAsset {
+    url: string;
+    width: number | null;
+    height: number | null;
+}
+
 interface ArtworkItem {
     title?: string | null;
-    artworkImage: PortfolioImages | null;
-    videoImage?: PortfolioImages | null;
+    artworkImage: ArtworkAsset | null;
+    videoImage?: ArtworkAsset | null;
     embeddedVideo?: unknown;
 }
 
-const isPortfolioImage = (value: unknown): value is PortfolioImages =>
+const isArtworkAsset = (value: unknown): value is ArtworkAsset =>
     typeof value === "object" &&
     value !== null &&
     "url" in value &&
     typeof value.url === "string" &&
+    value.url.length > 0 &&
     "width" in value &&
-    typeof value.width === "number" &&
+    (typeof value.width === "number" || value.width === null) &&
     "height" in value &&
-    typeof value.height === "number";
+    (typeof value.height === "number" || value.height === null);
 
 const isArtworkItem = (value: unknown): value is ArtworkItem =>
     typeof value === "object" &&
     value !== null &&
     "artworkImage" in value &&
-    (value.artworkImage === null || isPortfolioImage(value.artworkImage)) &&
+    (value.artworkImage === null || isArtworkAsset(value.artworkImage)) &&
     (!("title" in value) || value.title === null || typeof value.title === "string") &&
-    (!("videoImage" in value) || value.videoImage === null || isPortfolioImage(value.videoImage));
+    (!("videoImage" in value) || value.videoImage === null || isArtworkAsset(value.videoImage));
 
 interface PortfolioImagesProps {
     images: ArtworkItem[];
@@ -118,6 +125,7 @@ const AllWork = (props: PortfolioImagesProps) => {
     const artworkGridRef = useRef<HTMLDivElement>(null);
     const loadMoreRef = useRef<HTMLDivElement>(null);
     const loadingRef = useRef(false);
+    const loadingFailedRef = useRef(false);
     const postImageDefault = {
         height: 0,
         url: "",
@@ -130,7 +138,6 @@ const AllWork = (props: PortfolioImagesProps) => {
     const [images, setImages] = useState(props.images);
     const [hasMore, setHasMore] = useState(props.hasMore);
     const [isLoadingMore, setIsLoadingMore] = useState(false);
-    const [loadError, setLoadError] = useState(false);
     const layout = props.layout ?? "grid";
     const innerWidth = typeof window !== "undefined" ? window.innerWidth : 0;
 
@@ -142,12 +149,17 @@ const AllWork = (props: PortfolioImagesProps) => {
 
     useEffect(() => {
         const sentinel = loadMoreRef.current;
-        if (!sentinel || !hasMore || isLoadingMore || loadError) {
+        if (!sentinel || typeof IntersectionObserver === "undefined" || !hasMore || isLoadingMore) {
             return;
         }
 
         const observer = new IntersectionObserver((entries) => {
-            if (!entries.some((entry) => entry.isIntersecting) || loadingRef.current) {
+            const entry = entries.find((item) => item.target === sentinel);
+            if (!entry?.isIntersecting) {
+                loadingFailedRef.current = false;
+                return;
+            }
+            if (loadingRef.current || loadingFailedRef.current) {
                 return;
             }
 
@@ -183,10 +195,9 @@ const AllWork = (props: PortfolioImagesProps) => {
 
                     setImages((currentImages) => [...currentImages, ...items]);
                     setHasMore(page.hasMore);
-                    setLoadError(false);
                 } catch (error) {
                     console.error("Unable to load more artwork.", error);
-                    setLoadError(true);
+                    loadingFailedRef.current = true;
                 } finally {
                     loadingRef.current = false;
                     setIsLoadingMore(false);
@@ -196,7 +207,7 @@ const AllWork = (props: PortfolioImagesProps) => {
 
         observer.observe(sentinel);
         return () => observer.disconnect();
-    }, [hasMore, images.length, isLoadingMore, loadError, props.feed]);
+    }, [hasMore, images.length, isLoadingMore, props.feed]);
 
 
     useEffect(() => {
@@ -313,8 +324,8 @@ const AllWork = (props: PortfolioImagesProps) => {
         else if (typeof post === "object") {
             const overlayImageAttributes = {
                 url: post.artworkImage.url,
-                width: post.artworkImage.width,
-                height: post.artworkImage.height
+                width: post.artworkImage.width || 1200,
+                height: post.artworkImage.height || 800
             }
             setOverlayImage(overlayImageAttributes);
             setOverlayType("image");
@@ -341,14 +352,21 @@ const AllWork = (props: PortfolioImagesProps) => {
                 const urlArray = url.split("/");
                 const isVideo = urlArray[0] === "videos.ctfassets.net" ? true : false;
                 const artworkDimensions = post.artworkImage;
+                const artworkWidth = artworkDimensions?.width;
+                const artworkHeight = artworkDimensions?.height;
                 const artworkAspectRatio = artworkDimensions !== null &&
-                    artworkDimensions.width > 0 &&
-                    artworkDimensions.height > 0
-                    ? `${artworkDimensions.width} / ${artworkDimensions.height}`
+                    typeof artworkWidth === "number" &&
+                    typeof artworkHeight === "number" &&
+                    artworkWidth > 0 &&
+                    artworkHeight > 0
+                    ? `${artworkWidth} / ${artworkHeight}`
                     : "1 / 1";
                 const embeddedVideoDimensions = getEmbeddedVideoDimensions(embeddedVideoCode);
                 const isPortraitVideo = layout === "masonry" && (
-                    (isVideo && artworkDimensions !== null && artworkDimensions.height > artworkDimensions.width) ||
+                    (isVideo &&
+                        typeof artworkWidth === "number" &&
+                        typeof artworkHeight === "number" &&
+                        artworkHeight > artworkWidth) ||
                     (!isVideo && embeddedVideoDimensions !== null && embeddedVideoDimensions.height > embeddedVideoDimensions.width)
                 );
                 let artwork = <></>
@@ -416,8 +434,8 @@ const AllWork = (props: PortfolioImagesProps) => {
                         alt={title !== "" ? title : "image"}
                         src={post.artworkImage !== null ? post.artworkImage.url : ""}
                         quality={80}
-                        width={post.artworkImage !== null ? post.artworkImage.width : 0}
-                        height={post.artworkImage !== null ? post.artworkImage.height : 0}
+                        width={post.artworkImage.width || 1200}
+                        height={post.artworkImage.height || 800}
                         placeholder='blur'
                         blurDataURL='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAA1JREFUGFdjOHf4cAUAB4QCzf7jDSoAAAAASUVORK5CYII='
                         sizes={layout === "masonry"
@@ -462,19 +480,6 @@ const AllWork = (props: PortfolioImagesProps) => {
                     className={layout === "grid" ? "col-span-full h-px" : "h-px"}
                     aria-hidden="true"
                 />
-            )}
-            {loadError && (
-                <div className="col-span-full py-4 text-center" role="alert">
-                    <p>More artwork could not be loaded.</p>
-                    <button type="button" className="underline" onClick={() => setLoadError(false)}>
-                        Retry
-                    </button>
-                </div>
-            )}
-            {isLoadingMore && (
-                <span className="sr-only" role="status" aria-live="polite">
-                    Loading more artwork
-                </span>
             )}
         </div>
     );
