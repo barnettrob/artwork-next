@@ -134,18 +134,11 @@ const AllWork = (props: PortfolioImagesProps) => {
     const [overlayImage, setOverlayImage] = useState<PortfolioImages | string>(postImageDefault);
     const [overlayType, setOverlayType] = useState("");
     const [showOverlay, setShowOverlay] = useState(false);
-    const [showModalVal, setShowModalVal] = useState("true");
     const [images, setImages] = useState(props.images);
     const [hasMore, setHasMore] = useState(props.hasMore);
     const [isLoadingMore, setIsLoadingMore] = useState(false);
     const layout = props.layout ?? "grid";
     const innerWidth = typeof window !== "undefined" ? window.innerWidth : 0;
-
-    useEffect(() => {
-        if (innerWidth <= 768) {
-            setShowModalVal("false");
-        }
-    }, []);
 
     useEffect(() => {
         const sentinel = loadMoreRef.current;
@@ -429,7 +422,7 @@ const AllWork = (props: PortfolioImagesProps) => {
                     </div>
                 }
                 else {
-                    artwork = post.artworkImage !== null ? <Link href={`?showModal=${showModalVal}`} aria-label={title ? `View ${title}` : "View artwork"} aria-haspopup="dialog" className='artwork-link' onClick={(e) => handleOverlayImage(e, post)}>
+                    artwork = post.artworkImage !== null ? <Link href="?showModal=true" aria-label={title ? `View ${title}` : "View artwork"} aria-haspopup="dialog" className='artwork-link' onClick={(e) => handleOverlayImage(e, post)}>
                     <Image
                         alt={title !== "" ? title : "image"}
                         src={post.artworkImage !== null ? post.artworkImage.url : ""}
